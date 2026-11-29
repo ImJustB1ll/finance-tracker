@@ -1,3 +1,4 @@
+import 'package:finance_tracker/features/dashboard/screens/dashboard_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'theme/app_theme.dart';
@@ -11,7 +12,7 @@ class FinanceTrackerApp extends StatelessWidget {
       title: 'Finance Tracker',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const Scaffold(body: Center(child: Text('Tes Finance Tracker'))),
+      home: const DashboardScreen(),
     );
   }
 }

@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF2563EB);
+  static const Color primary = Color(0xFF7357D9);
+  static const Color headerBackground = Color(0xFF1E293B);
   static const Color background = Color(0xFFF8FAFC);
   static const Color surface = Colors.white;
 
