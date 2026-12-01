@@ -116,7 +116,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final today = DateTime.now();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.headerBackground,
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
@@ -125,12 +125,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                decoration: const BoxDecoration(
-                  color: AppColors.headerBackground,
-                  borderRadius: BorderRadius.vertical(
-                    bottom: Radius.circular(28),
-                  ),
-                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -158,10 +152,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Container(
+                width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                  decoration: const BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   const Text(
                     'Ringkasan Utang & Piutang',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
