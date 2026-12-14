@@ -126,9 +126,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: [
                     DashboardHeader(
                       userName: 'Pengguna',
-                      onSearchTap: () {
-                        _showMessage('Search is not available yet.');
-                      },
                       onNotificationsTap: () {
                         _showMessage('No new notifications.');
                       },
@@ -142,9 +139,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       onToggleVisibility: _toggleBalanceVisibility,
                       onAccountDetailsTap: () {
                         _showMessage('Account details are not available yet.');
-                      },
-                      onViewHistoryTap: () {
-                        _onNavigationSelected(1);
                       },
                     ),
                   ],

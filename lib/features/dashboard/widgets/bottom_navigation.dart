@@ -25,8 +25,8 @@ class DashboardBottomNavigation extends StatelessWidget {
     ),
     _NavigationDestination(
       label: 'Savings',
-      icon: Icons.savings_outlined,
-      selectedIcon: Icons.savings_rounded,
+      icon: Icons.account_balance_wallet_outlined,
+      selectedIcon: Icons.account_balance_wallet_rounded,
     ),
     _NavigationDestination(
       label: 'Debts & Loans',

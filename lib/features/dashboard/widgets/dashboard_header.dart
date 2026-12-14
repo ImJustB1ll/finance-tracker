@@ -5,13 +5,11 @@ class DashboardHeader extends StatelessWidget {
     super.key,
     this.userName = 'Pengguna',
     this.profileImageUrl,
-    required this.onSearchTap,
     required this.onNotificationsTap,
   });
 
   final String userName;
   final String? profileImageUrl;
-  final VoidCallback onSearchTap;
   final VoidCallback onNotificationsTap;
 
   String get _greeting {
@@ -67,21 +65,16 @@ class DashboardHeader extends StatelessWidget {
                 '$_greeting, ${userName.toLowerCase()}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFB9BBC5), fontSize: 13),
+                style: const TextStyle(
+                  color: Color(0xFFB9BBC5),
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
         ),
 
         const SizedBox(width: 8),
-
-        _HeaderActionButton(
-          icon: Icons.search_rounded,
-          tooltip: 'Search',
-          onTap: onSearchTap,
-        ),
-
-        const SizedBox(width: 10),
 
         _HeaderActionButton(
           icon: Icons.notifications_none_rounded,
@@ -94,13 +87,17 @@ class DashboardHeader extends StatelessWidget {
   }
 
   Widget _buildProfilePicture() {
-    final hasImage = profileImageUrl != null && profileImageUrl!.isNotEmpty;
+    final hasImage =
+        profileImageUrl != null && profileImageUrl!.isNotEmpty;
 
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFF9BA5C2), width: 1.5),
+        border: Border.all(
+          color: const Color(0xFF9BA5C2),
+          width: 1.5,
+        ),
       ),
       child: Stack(
         clipBehavior: Clip.none,
@@ -108,7 +105,9 @@ class DashboardHeader extends StatelessWidget {
           CircleAvatar(
             radius: 27,
             backgroundColor: const Color(0xFFE5E7EB),
-            backgroundImage: hasImage ? NetworkImage(profileImageUrl!) : null,
+            backgroundImage: hasImage
+                ? NetworkImage(profileImageUrl!)
+                : null,
             onBackgroundImageError: hasImage
                 ? (exception, stackTrace) {}
                 : null,
@@ -130,7 +129,10 @@ class DashboardHeader extends StatelessWidget {
               decoration: BoxDecoration(
                 color: const Color(0xFFB8C2E0),
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF17181D), width: 2),
+                border: Border.all(
+                  color: const Color(0xFF17181D),
+                  width: 2,
+                ),
               ),
             ),
           ),
@@ -168,12 +170,18 @@ class _HeaderActionButton extends StatelessWidget {
             height: 43,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.16),
+              ),
             ),
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Icon(icon, color: const Color(0xFFDDE0EA), size: 23),
+                Icon(
+                  icon,
+                  color: const Color(0xFFDDE0EA),
+                  size: 23,
+                ),
 
                 if (showNotificationDot)
                   Positioned(
