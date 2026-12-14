@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RecentTransactions extends StatelessWidget {
   const RecentTransactions({
@@ -22,7 +22,11 @@ class RecentTransactions extends StatelessWidget {
   }
 
   String _formatDate(DateTime date) {
-    return DateFormat('dd MMM yyyy', 'id_ID').format(date);
+    return DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(date);
+  }
+
+  String _formatTime(DateTime date) {
+    return DateFormat('HH:mm', 'id_ID').format(date);
   }
 
   @override
@@ -30,124 +34,161 @@ class RecentTransactions extends StatelessWidget {
     final latestTransactions = [...transactions]
       ..sort((a, b) => b.date.compareTo(a.date));
 
-    final displayedTransactions = latestTransactions.take(5).toList();
+    final totalAmount = latestTransactions.fold<double>(
+      0,
+      (total, transaction) => total + transaction.amount.abs(),
+    );
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Transaksi Terakhir',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Recent Transactions',
+                style: TextStyle(
+                  color: Color(0xFF17191F),
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              if (onSeeAllTap != null)
-                TextButton(
-                  onPressed: onSeeAllTap,
-                  child: const Text('Lihat Semua'),
+            ),
+
+            if (onSeeAllTap != null)
+              TextButton(
+                onPressed: onSeeAllTap,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF514BCB),
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (displayedTransactions.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(
-                child: Text(
-                  'Belum ada transaksi',
-                  style: TextStyle(color: Colors.grey),
-                ),
+                child: const Text('See All'),
               ),
-            )
-          else
-            ...displayedTransactions.map((transaction) {
-              final isIncome = transaction.type == 'income';
-              final isTransfer = transaction.type == 'transfer';
+          ],
+        ),
 
-              final Color amountColor = isIncome
-                  ? Colors.green
-                  : isTransfer
-                  ? Colors.blue
-                  : Colors.red;
+        const SizedBox(height: 7),
 
-              final IconData icon = isIncome
-                  ? Icons.arrow_downward_rounded
-                  : isTransfer
-                  ? Icons.swap_horiz_rounded
-                  : Icons.arrow_upward_rounded;
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _formatDate(DateTime.now()),
+                style: const TextStyle(color: Color(0xFF747C8D), fontSize: 11),
+              ),
+            ),
 
-              final String prefix = isIncome
-                  ? '+'
-                  : isTransfer
-                  ? ''
-                  : '-';
+            Text(
+              'Total ${latestTransactions.length} transactions: '
+              '${isBalanceVisible ? _formatCurrency(totalAmount) : '••••••'}',
+              textAlign: TextAlign.end,
+              style: const TextStyle(color: Color(0xFF747C8D), fontSize: 11),
+            ),
+          ],
+        ),
 
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: amountColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(icon, color: amountColor, size: 20),
+        const SizedBox(height: 12),
+
+        if (latestTransactions.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+              child: Text(
+                'No transactions yet',
+                style: TextStyle(color: Color(0xFF747C8D)),
+              ),
+            ),
+          )
+        else
+          ...latestTransactions.take(5).map((transaction) {
+            final isIncome = transaction.type == 'income';
+            final isTransfer = transaction.type == 'transfer';
+
+            final Color amountColor = isIncome
+                ? const Color(0xFF15945B)
+                : isTransfer
+                ? const Color(0xFF326BC4)
+                : const Color(0xFFE14D55);
+
+            final IconData icon = isIncome
+                ? Icons.south_west_rounded
+                : isTransfer
+                ? Icons.swap_horiz_rounded
+                : Icons.north_east_rounded;
+
+            final String prefix = isIncome
+                ? '+'
+                : isTransfer
+                ? ''
+                : '-';
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Row(
+                children: [
+                  Container(
+                    width: 43,
+                    height: 43,
+                    decoration: BoxDecoration(
+                      color: amountColor.withValues(alpha: 0.09),
+                      shape: BoxShape.circle,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            transaction.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
+                    child: Icon(icon, color: amountColor, size: 22),
+                  ),
+
+                  const SizedBox(width: 12),
+
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          transaction.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF17191F),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${transaction.category} • ${_formatDate(transaction.date)}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.grey.shade600,
-                            ),
+                        ),
+
+                        const SizedBox(height: 4),
+
+                        Text(
+                          '${_formatTime(transaction.date)} • '
+                          '${transaction.category}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF747C8D),
+                            fontSize: 11,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      isBalanceVisible
-                          ? '$prefix${_formatCurrency(transaction.amount)}'
-                          : '••••••',
-                      textAlign: TextAlign.end,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: amountColor,
-                      ),
+                  ),
+
+                  const SizedBox(width: 8),
+
+                  Text(
+                    isBalanceVisible
+                        ? '$prefix${_formatCurrency(transaction.amount)}'
+                        : '••••••',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      color: amountColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
                     ),
-                  ],
-                ),
-              );
-            }),
-        ],
-      ),
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
     );
   }
 }
