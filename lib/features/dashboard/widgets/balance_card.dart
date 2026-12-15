@@ -1,6 +1,9 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/formatters.dart';
+import '../../../app/theme/app_theme.dart';
+
+/// Unboxed hero balance — rendered directly on the clean canvas.
 class BalanceCard extends StatelessWidget {
   const BalanceCard({
     super.key,
@@ -8,149 +11,113 @@ class BalanceCard extends StatelessWidget {
     required this.isBalanceVisible,
     required this.onToggleVisibility,
     this.onAccountDetailsTap,
+    this.monthlyChangePercent = 3.4,
   });
 
-  final int totalBalance;
+  final double totalBalance;
   final bool isBalanceVisible;
   final VoidCallback onToggleVisibility;
   final VoidCallback? onAccountDetailsTap;
-
-  String get _formattedBalance {
-    return NumberFormat.currency(
-      locale: 'id_ID',
-      symbol: 'Rp ',
-      decimalDigits: 0,
-    ).format(totalBalance);
-  }
+  final double monthlyChangePercent;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(21, 19, 17, 16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF343FAE), Color(0xFF4A47C9), Color(0xFF6255D8)],
+    final palette = context.palette;
+    final deltaPositive = monthlyChangePercent >= 0;
+    final deltaColor = deltaPositive ? palette.income : palette.expense;
+    final deltaText =
+        '${deltaPositive ? '+' : ''}${monthlyChangePercent.toStringAsFixed(1)}% this month';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Total Balance',
+                style: AppTypography.heroLabel.copyWith(
+                  color: palette.inkMuted,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onToggleVisibility,
+              tooltip: isBalanceVisible ? 'Hide balance' : 'Show balance',
+              style: IconButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: Icon(
+                isBalanceVisible
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: palette.inkMuted,
+                size: 20,
+              ),
+            ),
+          ],
         ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFF8C8BFF), width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF3537A3).withValues(alpha: 0.24),
-            blurRadius: 20,
-            offset: const Offset(0, 9),
+        const SizedBox(height: 2),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              ...previousChildren,
+              ?currentChild,
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Account Balance',
-            style: TextStyle(
-              color: Color(0xFFE1E1FF),
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
+          child: SizedBox(
+            key: ValueKey(isBalanceVisible),
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                isBalanceVisible ? Money.format(totalBalance) : '••••••••',
+                maxLines: 1,
+                style: AppTypography.heroBalance.copyWith(color: palette.ink),
+              ),
             ),
           ),
-
-          Row(
-            children: [
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  layoutBuilder: (currentChild, previousChildren) {
-                    return Stack(
-                      alignment: Alignment.centerLeft,
-                      children: [
-                        ...previousChildren,
-                        if (currentChild != null) currentChild,
-                      ],
-                    );
-                  },
-                  child: Text(
-                    isBalanceVisible ? _formattedBalance : 'Rp ••••••••••',
-                    key: ValueKey(isBalanceVisible),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 29,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.7,
-                    ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Text(
+              deltaText,
+              style: AppTypography.delta.copyWith(color: deltaColor),
+            ),
+            const Spacer(),
+            if (onAccountDetailsTap != null)
+              TextButton(
+                onPressed: onAccountDetailsTap,
+                style: TextButton.styleFrom(
+                  foregroundColor: palette.inkMuted,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(44, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-              ),
-
-              IconButton(
-                onPressed: onToggleVisibility,
-                tooltip: isBalanceVisible ? 'Hide balance' : 'Show balance',
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-                icon: Icon(
-                  isBalanceVisible
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  color: const Color(0xFFD7D9FF),
-                  size: 22,
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Details'),
+                    SizedBox(width: 2),
+                    Icon(Icons.chevron_right_rounded, size: 16),
+                  ],
                 ),
               ),
-            ],
-          ),
-
-          Divider(color: Colors.white.withValues(alpha: 0.22), height: 1),
-
-          const SizedBox(height: 12),
-
-          Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: onAccountDetailsTap,
-                  borderRadius: BorderRadius.circular(8),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.credit_card_rounded,
-                          color: Color(0xFFD7D9FF),
-                          size: 21,
-                        ),
-
-                        SizedBox(width: 9),
-
-                        Flexible(
-                          child: Text(
-                            'Account Details',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.white, fontSize: 13),
-                          ),
-                        ),
-
-                        SizedBox(width: 3),
-
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: Color(0xFFD7D9FF),
-                          size: 20,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 8),
-            ],
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -1,7 +1,11 @@
-import 'dart:ui';
+import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/app_theme.dart';
+
+/// Liquid Glass floating dock — the only persistent glass surface.
 class DashboardBottomNavigation extends StatelessWidget {
   const DashboardBottomNavigation({
     super.key,
@@ -29,7 +33,7 @@ class DashboardBottomNavigation extends StatelessWidget {
       selectedIcon: Icons.account_balance_wallet_rounded,
     ),
     _NavigationDestination(
-      label: 'Debts & Loans',
+      label: 'Debts',
       icon: Icons.handshake_outlined,
       selectedIcon: Icons.handshake_rounded,
     ),
@@ -42,40 +46,34 @@ class DashboardBottomNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final Color tint = isDark
+        ? const Color(0xFF1C1C1E).withValues(alpha: 0.72)
+        : Colors.white.withValues(alpha: 0.72);
+    final Color rim = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.white.withValues(alpha: 0.45);
+
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(32),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: Container(
-              height: 72,
+              height: 64,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.82),
-                    const Color(0xFFF4F5FC).withValues(alpha: 0.72),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  width: 1.2,
-                ),
+                color: tint,
+                borderRadius: BorderRadius.circular(32),
+                border: Border.all(color: rim, width: 1),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF15172B).withValues(alpha: 0.12),
-                    blurRadius: 24,
+                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.10),
+                    blurRadius: 20,
                     offset: const Offset(0, 8),
-                  ),
-                  BoxShadow(
-                    color: Colors.white.withValues(alpha: 0.65),
-                    blurRadius: 2,
-                    offset: const Offset(0, -1),
                   ),
                 ],
               ),
@@ -88,7 +86,10 @@ class DashboardBottomNavigation extends StatelessWidget {
                     child: _NavigationItem(
                       destination: destination,
                       isSelected: isSelected,
-                      onTap: () => onDestinationSelected(index),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onDestinationSelected(index);
+                      },
                     ),
                   );
                 }),
@@ -126,9 +127,8 @@ class _NavigationItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foregroundColor = isSelected
-        ? const Color(0xFF514BCB)
-        : const Color(0xFF7B8294);
+    final palette = context.palette;
+    final fg = isSelected ? palette.ink : palette.inkMuted;
 
     return Semantics(
       button: true,
@@ -138,56 +138,37 @@ class _NavigationItem extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? Colors.white.withValues(alpha: 0.68)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(20),
-              border: isSelected
-                  ? Border.all(color: Colors.white.withValues(alpha: 0.95))
-                  : null,
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFF514BCB).withValues(alpha: 0.10),
-                        blurRadius: 10,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
+          borderRadius: BorderRadius.circular(24),
+          child: SizedBox(
+            height: 64,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  isSelected ? destination.selectedIcon : destination.icon,
-                  color: foregroundColor,
-                  size: 21,
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOutCubic,
+                  width: 44,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? palette.ink.withValues(alpha: 0.08)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Icon(
+                    isSelected ? destination.selectedIcon : destination.icon,
+                    color: fg,
+                    size: 22,
+                  ),
                 ),
-
-                const SizedBox(height: 4),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      destination.label,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: foregroundColor,
-                        fontSize: 9,
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                    ),
+                const SizedBox(height: 3),
+                Text(
+                  destination.label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 10,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
               ],
