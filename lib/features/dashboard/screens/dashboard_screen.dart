@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/app_theme.dart';
 import '../widgets/add_transaction_sheet.dart';
 import '../widgets/balance_card.dart';
-import '../widgets/bottom_navigation.dart';
 import '../widgets/cash_flow_summary.dart';
 import '../widgets/dashboard_header.dart';
 import '../widgets/debt_summary.dart';
@@ -11,16 +10,22 @@ import '../widgets/recent_transactions.dart';
 import '../widgets/savings_distribution.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({
+    super.key,
+    required this.isBalanceVisible,
+    required this.onToggleBalanceVisibility,
+    required this.onNavigate,
+  });
+
+  final bool isBalanceVisible;
+  final VoidCallback onToggleBalanceVisibility;
+  final ValueChanged<int> onNavigate;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  bool _isBalanceVisible = true;
-  int _currentIndex = 0;
-
   // ── Mock data ────────────────────────────────────────────────
   final double _totalBalance = 24850.42;
   final double _monthlySpent = 4120;
@@ -84,21 +89,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ),
   ];
 
-  // ── Behavior ─────────────────────────────────────────────────
-  void _toggleBalanceVisibility() {
-    setState(() => _isBalanceVisible = !_isBalanceVisible);
-  }
-
-  void _onNavigationSelected(int index) {
-    const destinations = ['Home', 'Analytics', 'Savings', 'Debts', 'Settings'];
-
-    setState(() => _currentIndex = index);
-
-    if (index == 0) return;
-
-    _showMessage('${destinations[index]} screen is not available yet.');
-  }
-
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -111,9 +101,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final item = await showAddTransactionSheet(context);
     if (!mounted || item == null) return;
 
-    setState(() {
-      _recentTransactions.insert(0, item);
-    });
+    setState(() => _recentTransactions.insert(0, item));
     _showMessage('Transaction added.');
   }
 
@@ -121,10 +109,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return Scaffold(
-      extendBody: true,
-      backgroundColor: palette.canvas,
-      body: SafeArea(
+    return ColoredBox(
+      color: palette.canvas,
+      child: SafeArea(
         bottom: false,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 132),
@@ -139,8 +126,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
             BalanceCard(
               totalBalance: _totalBalance,
-              isBalanceVisible: _isBalanceVisible,
-              onToggleVisibility: _toggleBalanceVisibility,
+              isBalanceVisible: widget.isBalanceVisible,
+              onToggleVisibility: widget.onToggleBalanceVisibility,
               onAccountDetailsTap: () {
                 _showMessage('Account details are not available yet.');
               },
@@ -151,7 +138,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             CashFlowSummary(
               monthlySpent: _monthlySpent,
               monthlyBudget: _monthlyBudget,
-              isBalanceVisible: _isBalanceVisible,
+              isBalanceVisible: widget.isBalanceVisible,
               onQuickActionTap: _openAddTransaction,
             ),
             const SizedBox(height: 12),
@@ -164,10 +151,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Expanded(
                     child: SavingsDistribution(
                       distribution: _savingsDistribution,
-                      isBalanceVisible: _isBalanceVisible,
+                      isBalanceVisible: widget.isBalanceVisible,
                       completedGoals: 2,
                       totalGoals: 4,
-                      onTap: () => _onNavigationSelected(2),
+                      onTap: () => widget.onNavigate(2),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -177,9 +164,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       totalReceivables: _totalReceivables,
                       activeDebtCount: _activeDebtCount,
                       activeReceivableCount: _activeReceivableCount,
-                      isBalanceVisible: _isBalanceVisible,
+                      isBalanceVisible: widget.isBalanceVisible,
                       nextDebtDueDate: _nextDebtDueDate,
-                      onViewDetailsTap: () => _onNavigationSelected(3),
+                      onViewDetailsTap: () => widget.onNavigate(3),
                     ),
                   ),
                 ],
@@ -189,15 +176,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
             RecentTransactions(
               transactions: _recentTransactions,
-              isBalanceVisible: _isBalanceVisible,
-              onSeeAllTap: () => _onNavigationSelected(1),
+              isBalanceVisible: widget.isBalanceVisible,
+              onSeeAllTap: () => widget.onNavigate(1),
             ),
           ],
         ),
-      ),
-      bottomNavigationBar: DashboardBottomNavigation(
-        currentIndex: _currentIndex,
-        onDestinationSelected: _onNavigationSelected,
       ),
     );
   }

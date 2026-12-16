@@ -25,6 +25,20 @@ class AppColors {
     stops: [0.0, 0.28, 0.55, 0.78, 1.0],
   );
 
+  // Deep indigo / violet / teal — Analytics net-flow hero.
+  static const LinearGradient analyticsHeroGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFF141B3C),
+      Color(0xFF2E2A72),
+      Color(0xFF5B3FA8),
+      Color(0xFF2F6690),
+      Color(0xFF37A3C4),
+    ],
+    stops: [0.0, 0.26, 0.54, 0.80, 1.0],
+  );
+
   // Warm sunset coral / amber — Savings Goals card.
   static const LinearGradient savingsWarmGradient = LinearGradient(
     begin: Alignment.topLeft,
@@ -45,6 +59,15 @@ class AppColors {
     colors: [Color(0xFF2A2F3A), Color(0xFF22262F), Color(0xFF181B22)],
     stops: [0.0, 0.55, 1.0],
   );
+
+  // ── Category chart palette (avoids green/red so it never
+  //    collides with income/expense semantics) ────────────────────
+  static const Color catIndigo = Color(0xFF5B6CFF);
+  static const Color catPurple = Color(0xFF9E77ED);
+  static const Color catTeal = Color(0xFF2ED3B7);
+  static const Color catAmber = Color(0xFFFDB022);
+  static const Color catPink = Color(0xFFF670C7);
+  static const Color catGray = Color(0xFF98A2B3);
 }
 
 /// Mode-aware surface / ink / hairline palette exposed through

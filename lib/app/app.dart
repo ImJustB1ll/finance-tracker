@@ -1,6 +1,6 @@
-import 'package:finance_tracker/features/dashboard/screens/dashboard_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_shell.dart';
 import 'theme/app_theme.dart';
 
 class FinanceTrackerApp extends StatelessWidget {
@@ -14,7 +14,7 @@ class FinanceTrackerApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.system,
-      home: const DashboardScreen(),
+      home: const AppShell(),
     );
   }
 }
