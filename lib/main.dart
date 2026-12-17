@@ -6,6 +6,7 @@ import 'app/app.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  await initializeDateFormatting('id_ID', null);
   await initializeDateFormatting('en_US', null);
 
   runApp(const FinanceTrackerApp());

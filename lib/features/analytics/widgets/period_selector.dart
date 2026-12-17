@@ -71,7 +71,7 @@ class _PeriodPill extends StatelessWidget {
           onTap: onTap,
           customBorder: const StadiumBorder(),
           child: Container(
-            height: 40,
+            height: 44,
             alignment: Alignment.center,
             child: Text(
               label,

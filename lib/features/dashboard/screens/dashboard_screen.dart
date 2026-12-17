@@ -27,11 +27,11 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   // ── Mock data ────────────────────────────────────────────────
-  final double _totalBalance = 24850.42;
-  final double _monthlySpent = 4120;
-  final double _monthlyBudget = 5000;
-  final int _totalDebt = 1200;
-  final int _totalReceivables = 350;
+  final double _totalBalance = 24850420;
+  final double _monthlySpent = 4120000;
+  final double _monthlyBudget = 5000000;
+  final double _totalDebt = 1200000;
+  final double _totalReceivables = 350000;
   final int _activeDebtCount = 1;
   final int _activeReceivableCount = 1;
   final DateTime _nextDebtDueDate = DateTime.now().add(const Duration(days: 3));
@@ -39,16 +39,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final List<SavingsCategory> _savingsDistribution = const [
     SavingsCategory(
       name: 'Emergency Fund',
-      amount: 4200.00,
+      amount: 4200000,
       color: Color(0xFFE8506E),
     ),
     SavingsCategory(
       name: 'Investments',
-      amount: 2400.00,
+      amount: 2400000,
       color: Color(0xFFFFB84D),
     ),
-    SavingsCategory(name: 'Travel', amount: 1200.00, color: Color(0xFFFF8A5B)),
-    SavingsCategory(name: 'New Car', amount: 700.00, color: Color(0xFFF2545B)),
+    SavingsCategory(name: 'Travel', amount: 1200000, color: Color(0xFFFF8A5B)),
+    SavingsCategory(name: 'New Car', amount: 700000, color: Color(0xFFF2545B)),
   ];
 
   final List<RecentTransactionItem> _recentTransactions = [
@@ -56,35 +56,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
       title: 'Salary',
       category: 'Income',
       date: DateTime.now(),
-      amount: 5000.00,
+      amount: 8500000,
       type: 'income',
     ),
     RecentTransactionItem(
-      title: 'Whole Foods Market',
+      title: 'Groceries',
       category: 'Groceries',
       date: DateTime.now().subtract(const Duration(hours: 3)),
-      amount: 84.20,
+      amount: 620000,
       type: 'expense',
     ),
     RecentTransactionItem(
       title: 'Transfer to Savings',
       category: 'Transfer',
       date: DateTime.now().subtract(const Duration(days: 1)),
-      amount: 500.00,
+      amount: 500000,
       type: 'transfer',
     ),
     RecentTransactionItem(
       title: 'Rent Payment',
       category: 'Housing',
       date: DateTime.now().subtract(const Duration(days: 2)),
-      amount: 2400.00,
+      amount: 2400000,
       type: 'expense',
     ),
     RecentTransactionItem(
       title: 'Freelance Project',
       category: 'Income',
       date: DateTime.now().subtract(const Duration(days: 3)),
-      amount: 750.00,
+      amount: 750000,
       type: 'income',
     ),
   ];
