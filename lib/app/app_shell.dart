@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../features/analytics/screens/analytics_screen.dart';
 import '../features/dashboard/screens/dashboard_screen.dart';
 import '../features/dashboard/widgets/bottom_navigation.dart';
+import '../features/debts/models/debt_item.dart';
+import '../features/debts/screens/debts_screen.dart';
 import 'theme/app_theme.dart';
 
-/// Owns the tab index and the shared balance-visibility flag.
-/// Liquid Glass nav lives here (control layer only).
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -17,6 +17,35 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _currentIndex = 0;
   bool _isBalanceVisible = true;
+  List<DebtItem> _debts = DebtMockData.initial();
+
+  double get _totalDebt => _debts
+      .where((d) => d.type == DebtType.hutang && !d.isPaid)
+      .fold(0, (sum, d) => sum + d.remainingAmount);
+
+  double get _totalReceivables => _debts
+      .where((d) => d.type == DebtType.piutang && !d.isPaid)
+      .fold(0, (sum, d) => sum + d.remainingAmount);
+
+  int get _activeDebtCount =>
+      _debts.where((d) => d.type == DebtType.hutang && !d.isPaid).length;
+
+  int get _activeReceivableCount =>
+      _debts.where((d) => d.type == DebtType.piutang && !d.isPaid).length;
+
+  DateTime get _nextDebtDueDate {
+    final active =
+        _debts
+            .where(
+              (d) =>
+                  d.type == DebtType.hutang && !d.isPaid && d.dueDate != null,
+            )
+            .toList()
+          ..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
+    return active.isNotEmpty
+        ? active.first.dueDate!
+        : DateTime.now().add(const Duration(days: 3));
+  }
 
   void _onNavigate(int index) {
     if (index == _currentIndex) return;
@@ -25,6 +54,10 @@ class _AppShellState extends State<AppShell> {
 
   void _toggleBalanceVisibility() {
     setState(() => _isBalanceVisible = !_isBalanceVisible);
+  }
+
+  void _onDebtsChanged(List<DebtItem> updated) {
+    setState(() => _debts = updated);
   }
 
   @override
@@ -41,10 +74,19 @@ class _AppShellState extends State<AppShell> {
             isBalanceVisible: _isBalanceVisible,
             onToggleBalanceVisibility: _toggleBalanceVisibility,
             onNavigate: _onNavigate,
+            totalDebt: _totalDebt,
+            totalReceivables: _totalReceivables,
+            activeDebtCount: _activeDebtCount,
+            activeReceivableCount: _activeReceivableCount,
+            nextDebtDueDate: _nextDebtDueDate,
           ),
           AnalyticsScreen(isBalanceVisible: _isBalanceVisible),
           const _PlaceholderTab(label: 'Savings'),
-          const _PlaceholderTab(label: 'Debts & Loans'),
+          DebtsScreen(
+            debts: _debts,
+            onDebtsChanged: _onDebtsChanged,
+            isBalanceVisible: _isBalanceVisible,
+          ),
           const _PlaceholderTab(label: 'Settings'),
         ],
       ),

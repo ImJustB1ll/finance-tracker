@@ -15,11 +15,22 @@ class DashboardScreen extends StatefulWidget {
     required this.isBalanceVisible,
     required this.onToggleBalanceVisibility,
     required this.onNavigate,
+    this.totalDebt,
+    this.totalReceivables,
+    this.activeDebtCount,
+    this.activeReceivableCount,
+    this.nextDebtDueDate,
   });
 
   final bool isBalanceVisible;
   final VoidCallback onToggleBalanceVisibility;
   final ValueChanged<int> onNavigate;
+
+  final double? totalDebt;
+  final double? totalReceivables;
+  final int? activeDebtCount;
+  final int? activeReceivableCount;
+  final DateTime? nextDebtDueDate;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
