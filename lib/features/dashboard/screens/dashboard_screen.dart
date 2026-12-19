@@ -20,6 +20,9 @@ class DashboardScreen extends StatefulWidget {
     this.activeDebtCount,
     this.activeReceivableCount,
     this.nextDebtDueDate,
+    this.savingsDistribution,
+    this.completedSavingsGoals,
+    this.totalSavingsGoals,
   });
 
   final bool isBalanceVisible;
@@ -31,6 +34,10 @@ class DashboardScreen extends StatefulWidget {
   final int? activeDebtCount;
   final int? activeReceivableCount;
   final DateTime? nextDebtDueDate;
+
+  final List<SavingsCategory>? savingsDistribution;
+  final int? completedSavingsGoals;
+  final int? totalSavingsGoals;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -161,10 +168,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 children: [
                   Expanded(
                     child: SavingsDistribution(
-                      distribution: _savingsDistribution,
+                      distribution:
+                          widget.savingsDistribution ?? _savingsDistribution,
                       isBalanceVisible: widget.isBalanceVisible,
-                      completedGoals: 2,
-                      totalGoals: 4,
+                      completedGoals: widget.completedSavingsGoals ?? 2,
+                      totalGoals: widget.totalSavingsGoals ?? 4,
                       onTap: () => widget.onNavigate(2),
                     ),
                   ),
