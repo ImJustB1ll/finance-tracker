@@ -7,7 +7,7 @@ import '../widgets/cash_flow_summary.dart';
 import '../widgets/dashboard_header.dart';
 import '../widgets/debt_summary.dart';
 import '../widgets/recent_transactions.dart';
-import '../widgets/savings_distribution.dart';
+import '../widgets/savings_summary_card.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -20,9 +20,10 @@ class DashboardScreen extends StatefulWidget {
     this.activeDebtCount,
     this.activeReceivableCount,
     this.nextDebtDueDate,
-    this.savingsDistribution,
-    this.completedSavingsGoals,
-    this.totalSavingsGoals,
+    this.savingsTotal,
+    this.savingsAccountCount,
+    this.savingsTargetsMet,
+    this.savingsTargetsSet,
   });
 
   final bool isBalanceVisible;
@@ -35,9 +36,10 @@ class DashboardScreen extends StatefulWidget {
   final int? activeReceivableCount;
   final DateTime? nextDebtDueDate;
 
-  final List<SavingsCategory>? savingsDistribution;
-  final int? completedSavingsGoals;
-  final int? totalSavingsGoals;
+  final double? savingsTotal;
+  final int? savingsAccountCount;
+  final int? savingsTargetsMet;
+  final int? savingsTargetsSet;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -53,21 +55,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final int _activeDebtCount = 1;
   final int _activeReceivableCount = 1;
   final DateTime _nextDebtDueDate = DateTime.now().add(const Duration(days: 3));
-
-  final List<SavingsCategory> _savingsDistribution = const [
-    SavingsCategory(
-      name: 'Emergency Fund',
-      amount: 4200000,
-      color: Color(0xFFE8506E),
-    ),
-    SavingsCategory(
-      name: 'Investments',
-      amount: 2400000,
-      color: Color(0xFFFFB84D),
-    ),
-    SavingsCategory(name: 'Travel', amount: 1200000, color: Color(0xFFFF8A5B)),
-    SavingsCategory(name: 'New Car', amount: 700000, color: Color(0xFFF2545B)),
-  ];
 
   final List<RecentTransactionItem> _recentTransactions = [
     RecentTransactionItem(
@@ -167,24 +154,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: SavingsDistribution(
-                      distribution:
-                          widget.savingsDistribution ?? _savingsDistribution,
+                    child: SavingsSummaryCard(
+                      totalSaved: widget.savingsTotal ?? 8500000,
+                      accountCount: widget.savingsAccountCount ?? 4,
+                      targetsMet: widget.savingsTargetsMet ?? 1,
+                      targetsSet: widget.savingsTargetsSet ?? 3,
                       isBalanceVisible: widget.isBalanceVisible,
-                      completedGoals: widget.completedSavingsGoals ?? 2,
-                      totalGoals: widget.totalSavingsGoals ?? 4,
                       onTap: () => widget.onNavigate(2),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: DebtSummary(
-                      totalDebt: _totalDebt,
-                      totalReceivables: _totalReceivables,
-                      activeDebtCount: _activeDebtCount,
-                      activeReceivableCount: _activeReceivableCount,
+                      totalDebt: widget.totalDebt ?? _totalDebt,
+                      totalReceivables:
+                          widget.totalReceivables ?? _totalReceivables,
+                      activeDebtCount:
+                          widget.activeDebtCount ?? _activeDebtCount,
+                      activeReceivableCount:
+                          widget.activeReceivableCount ??
+                          _activeReceivableCount,
                       isBalanceVisible: widget.isBalanceVisible,
-                      nextDebtDueDate: _nextDebtDueDate,
+                      nextDebtDueDate:
+                          widget.nextDebtDueDate ?? _nextDebtDueDate,
                       onViewDetailsTap: () => widget.onNavigate(3),
                     ),
                   ),

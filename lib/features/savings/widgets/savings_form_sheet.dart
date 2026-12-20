@@ -3,21 +3,18 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
-import '../models/savings_goal.dart';
+import '../models/savings_account.dart';
 
 class SavingsFormResult {
-  const SavingsFormResult({
-    required this.item,
-    required this.isNew,
-  });
+  const SavingsFormResult({required this.item, required this.isNew});
 
-  final SavingsGoal item;
+  final SavingsAccount item;
   final bool isNew;
 }
 
 Future<SavingsFormResult?> showSavingsFormSheet(
   BuildContext context, {
-  SavingsGoal? existing,
+  SavingsAccount? existing,
 }) {
   return showModalBottomSheet<SavingsFormResult>(
     context: context,
@@ -31,28 +28,28 @@ Future<SavingsFormResult?> showSavingsFormSheet(
 class _SavingsFormSheet extends StatefulWidget {
   const _SavingsFormSheet({this.existing});
 
-  final SavingsGoal? existing;
+  final SavingsAccount? existing;
 
   @override
   State<_SavingsFormSheet> createState() => _SavingsFormSheetState();
 }
 
 class _SavingsFormSheetState extends State<_SavingsFormSheet> {
-  static const List<Color> _palette = [
-    Color(0xFFE8506E),
-    Color(0xFFFFB84D),
-    Color(0xFFFF8A5B),
-    Color(0xFFF2545B),
-    Color(0xFF9E77ED),
+  static const List<Color> _colors = [
+    Color(0xFF2F3E9E),
+    Color(0xFF0E7490),
+    Color(0xFF6D28D9),
+    Color(0xFF475569),
+    Color(0xFFB45309),
   ];
 
   late final TextEditingController _nameController;
+  late final TextEditingController _balanceController;
   late final TextEditingController _targetController;
-  late final TextEditingController _startController;
   late final TextEditingController _noteController;
 
+  late SavingsPlatformType _platformType;
   late Color _color;
-  DateTime? _targetDate;
 
   bool get _isNew => widget.existing == null;
 
@@ -61,104 +58,80 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
     super.initState();
     final e = widget.existing;
     _nameController = TextEditingController(text: e?.name ?? '');
-    _targetController = TextEditingController(
-      text: e == null ? '' : _amountString(e.targetAmount),
+    _balanceController = TextEditingController(
+      text: e == null ? '' : _amountString(e.balance),
     );
-    _startController = TextEditingController();
+    _targetController = TextEditingController(
+      text: (e == null || !e.hasTarget) ? '' : _amountString(e.targetAmount!),
+    );
     _noteController = TextEditingController(text: e?.note ?? '');
-    _color = e?.color ?? _palette.first;
-    _targetDate = e?.targetDate;
+    _platformType = e?.platformType ?? SavingsPlatformType.bank;
+    _color = e?.color ?? _colors.first;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _balanceController.dispose();
     _targetController.dispose();
-    _startController.dispose();
     _noteController.dispose();
     super.dispose();
   }
 
-  String _amountString(double value) {
-    return Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  String _amountString(double value) =>
+      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+
+  double? _parse(String raw) => double.tryParse(raw.trim().replaceAll(',', ''));
+
+  double? get _parsedBalance {
+    final raw = _balanceController.text.trim();
+    if (raw.isEmpty) return 0;
+    return _parse(raw);
   }
 
-  double? _parse(String raw) =>
-      double.tryParse(raw.trim().replaceAll(',', ''));
-
-  double? get _parsedTarget => _parse(_targetController.text);
-
-  double get _parsedStart => _parse(_startController.text) ?? 0;
+  double? get _parsedTarget {
+    final raw = _targetController.text.trim();
+    if (raw.isEmpty) return null;
+    return _parse(raw);
+  }
 
   bool get _canSubmit {
-    final name = _nameController.text.trim();
-    final target = _parsedTarget ?? 0;
-    if (name.isEmpty || target <= 0) return false;
-    if (_isNew && _parsedStart < 0) return false;
-    return true;
-  }
-
-  DateTime _addMonths(DateTime base, int months) {
-    return DateTime(base.year, base.month + months, base.day);
-  }
-
-  bool _isOffsetMonths(int months) {
-    if (_targetDate == null) return false;
-    final now = DateTime.now();
-    final target = _addMonths(DateTime(now.year, now.month, now.day), months);
-    final d = _targetDate!;
-    return d.year == target.year && d.month == target.month && d.day == target.day;
-  }
-
-  bool get _isCustomDate {
-    if (_targetDate == null) return false;
-    return !_isOffsetMonths(3) && !_isOffsetMonths(6) && !_isOffsetMonths(12);
-  }
-
-  void _setOffsetMonths(int months) {
-    final now = DateTime.now();
-    final base = DateTime(now.year, now.month, now.day);
-    setState(() => _targetDate = _addMonths(base, months));
-  }
-
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final initial = _targetDate ?? _addMonths(now, 6);
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 10),
-    );
-    if (picked != null) {
-      setState(() => _targetDate = DateTime(picked.year, picked.month, picked.day));
+    if (_nameController.text.trim().isEmpty) return false;
+    final b = _parsedBalance;
+    if (b == null || b < 0) return false;
+    final rawTarget = _targetController.text.trim();
+    if (rawTarget.isNotEmpty) {
+      final t = _parsedTarget;
+      if (t == null || t <= 0) return false;
     }
+    return true;
   }
 
   void _submit() {
     if (!_canSubmit) return;
 
     final name = _nameController.text.trim();
-    final target = _parsedTarget!;
+    final balance = _parsedBalance ?? 0;
+    final rawTarget = _targetController.text.trim();
+    final target = rawTarget.isEmpty ? null : _parsedTarget;
     final note = _noteController.text.trim();
     final now = DateTime.now();
 
     if (_isNew) {
-      final start = _parsedStart;
-      final item = SavingsGoal(
+      final item = SavingsAccount(
         id: const Uuid().v4(),
         name: name,
+        platformType: _platformType,
+        balance: balance,
         targetAmount: target,
-        currentAmount: start,
         color: _color,
-        targetDate: _targetDate,
         note: note,
         updatedAt: now,
-        contributions: start > 0
+        activity: balance > 0
             ? [
-                SavingsContribution(
+                SavingsActivity(
                   id: const Uuid().v4(),
-                  amount: start,
+                  amount: balance,
                   date: now,
                   note: 'Starting balance',
                 ),
@@ -172,10 +145,11 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
     final existing = widget.existing!;
     final updated = existing.copyWith(
       name: name,
+      platformType: _platformType,
+      balance: balance,
       targetAmount: target,
+      clearTarget: target == null,
       color: _color,
-      targetDate: _targetDate,
-      clearTargetDate: _targetDate == null,
       note: note,
       updatedAt: now,
     );
@@ -206,7 +180,7 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                 _CloseButton(onTap: () => Navigator.of(context).pop()),
                 const SizedBox(height: 18),
                 Text(
-                  _isNew ? 'New Savings Goal' : 'Edit Goal',
+                  _isNew ? 'New Savings Account' : 'Edit Account',
                   style: TextStyle(
                     color: palette.ink,
                     fontSize: 24,
@@ -216,20 +190,51 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                 ),
                 const SizedBox(height: 18),
 
-                const _MicroLabel('GOAL NAME'),
+                const _MicroLabel('PLATFORM NAME'),
                 const SizedBox(height: 8),
                 _SheetTextField(
                   controller: _nameController,
-                  hint: 'e.g. Emergency Fund',
+                  hint: 'e.g. BCA Tabungan, GoPay, Cash',
                   textCapitalization: TextCapitalization.words,
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 16),
 
-                const _MicroLabel('TARGET AMOUNT'),
+                const _MicroLabel('PLATFORM TYPE'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _PillChip(
+                      label: 'Bank',
+                      selected: _platformType == SavingsPlatformType.bank,
+                      onTap: () => setState(
+                        () => _platformType = SavingsPlatformType.bank,
+                      ),
+                    ),
+                    _PillChip(
+                      label: 'E-Wallet',
+                      selected: _platformType == SavingsPlatformType.eWallet,
+                      onTap: () => setState(
+                        () => _platformType = SavingsPlatformType.eWallet,
+                      ),
+                    ),
+                    _PillChip(
+                      label: 'Cash',
+                      selected: _platformType == SavingsPlatformType.cash,
+                      onTap: () => setState(
+                        () => _platformType = SavingsPlatformType.cash,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                const _MicroLabel('CURRENT BALANCE'),
                 const SizedBox(height: 8),
                 _SheetTextField(
-                  controller: _targetController,
+                  controller: _balanceController,
                   hint: '0',
                   prefixText: Money.isIdr ? 'Rp ' : '\$ ',
                   keyboardType: const TextInputType.numberWithOptions(
@@ -237,66 +242,18 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
-
-                if (_isNew) ...[
-                  const SizedBox(height: 16),
-                  const _MicroLabel('STARTING AMOUNT (OPTIONAL)'),
-                  const SizedBox(height: 8),
-                  _SheetTextField(
-                    controller: _startController,
-                    hint: '0',
-                    prefixText: Money.isIdr ? 'Rp ' : '\$ ',
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Current saved: ${Money.format(widget.existing!.currentAmount)}',
-                    style: AppTypography.rowMeta.copyWith(
-                      color: palette.inkMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-
                 const SizedBox(height: 16),
-                const _MicroLabel('TARGET DATE'),
+
+                const _MicroLabel('TARGET AMOUNT (OPTIONAL)'),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _PillChip(
-                      label: 'No deadline',
-                      selected: _targetDate == null,
-                      onTap: () => setState(() => _targetDate = null),
-                    ),
-                    _PillChip(
-                      label: '3 months',
-                      selected: _isOffsetMonths(3),
-                      onTap: () => _setOffsetMonths(3),
-                    ),
-                    _PillChip(
-                      label: '6 months',
-                      selected: _isOffsetMonths(6),
-                      onTap: () => _setOffsetMonths(6),
-                    ),
-                    _PillChip(
-                      label: '1 year',
-                      selected: _isOffsetMonths(12),
-                      onTap: () => _setOffsetMonths(12),
-                    ),
-                    _PillChip(
-                      label: _isCustomDate
-                          ? Dates.short(_targetDate!)
-                          : 'Pick date',
-                      selected: _isCustomDate,
-                      onTap: _pickDate,
-                    ),
-                  ],
+                _SheetTextField(
+                  controller: _targetController,
+                  hint: 'Leave empty for no target',
+                  prefixText: Money.isIdr ? 'Rp ' : '\$ ',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 16),
 
@@ -306,7 +263,7 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                   spacing: 4,
                   runSpacing: 4,
                   children: [
-                    for (final color in _palette)
+                    for (final color in _colors)
                       _ColorSwatch(
                         color: color,
                         selected: _color == color,
@@ -320,7 +277,7 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                 const SizedBox(height: 8),
                 _SheetTextField(
                   controller: _noteController,
-                  hint: 'e.g. Year-end trip',
+                  hint: 'e.g. Main savings',
                   textCapitalization: TextCapitalization.sentences,
                 ),
                 const SizedBox(height: 20),
@@ -342,7 +299,7 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    child: Text(_isNew ? 'Create Goal' : 'Save Changes'),
+                    child: Text(_isNew ? 'Create Account' : 'Save Changes'),
                   ),
                 ),
               ],

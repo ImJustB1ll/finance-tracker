@@ -3,10 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../features/analytics/screens/analytics_screen.dart';
 import '../features/dashboard/screens/dashboard_screen.dart';
 import '../features/dashboard/widgets/bottom_navigation.dart';
-import '../features/dashboard/widgets/savings_distribution.dart';
 import '../features/debts/models/debt_item.dart';
 import '../features/debts/screens/debts_screen.dart';
-import '../features/savings/models/savings_goal.dart';
+import '../features/savings/models/savings_account.dart';
 import '../features/savings/screens/savings_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -22,8 +21,9 @@ class _AppShellState extends State<AppShell> {
   bool _isBalanceVisible = true;
 
   List<DebtItem> _debts = DebtMockData.initial();
-  List<SavingsGoal> _savingsGoals = SavingsMockData.initial();
+  List<SavingsAccount> _savingsAccounts = SavingsMockData.initial();
 
+  // ── Debt getters ─────────────────────────────────────────────
   double get _totalDebt => _debts
       .where((d) => d.type == DebtType.hutang && !d.isPaid)
       .fold(0, (sum, d) => sum + d.remainingAmount);
@@ -39,30 +39,31 @@ class _AppShellState extends State<AppShell> {
       _debts.where((d) => d.type == DebtType.piutang && !d.isPaid).length;
 
   DateTime get _nextDebtDueDate {
-    final active = _debts
-        .where(
-          (d) => d.type == DebtType.hutang && !d.isPaid && d.dueDate != null,
-        )
-        .toList()
-      ..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
+    final active =
+        _debts
+            .where(
+              (d) =>
+                  d.type == DebtType.hutang && !d.isPaid && d.dueDate != null,
+            )
+            .toList()
+          ..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
     return active.isNotEmpty
         ? active.first.dueDate!
         : DateTime.now().add(const Duration(days: 3));
   }
 
-  List<SavingsCategory> get _savingsDistribution => [
-        for (final goal in _savingsGoals)
-          SavingsCategory(
-            name: goal.name,
-            amount: goal.currentAmount,
-            color: goal.color,
-          ),
-      ];
+  // ── Savings getters ──────────────────────────────────────────
+  double get _totalSavings =>
+      _savingsAccounts.fold<double>(0, (sum, account) => sum + account.balance);
 
-  int get _completedSavingsGoals =>
-      _savingsGoals.where((goal) => goal.isCompleted).length;
+  int get _savingsAccountCount => _savingsAccounts.length;
 
-  int get _totalSavingsGoals => _savingsGoals.length;
+  int get _savingsTargetsSet =>
+      _savingsAccounts.where((account) => account.hasTarget).length;
+
+  int get _savingsTargetsMet => _savingsAccounts
+      .where((account) => account.hasTarget && account.isTargetReached)
+      .length;
 
   void _onNavigate(int index) {
     if (index == _currentIndex) return;
@@ -77,8 +78,8 @@ class _AppShellState extends State<AppShell> {
     setState(() => _debts = updated);
   }
 
-  void _onSavingsChanged(List<SavingsGoal> updated) {
-    setState(() => _savingsGoals = updated);
+  void _onSavingsChanged(List<SavingsAccount> updated) {
+    setState(() => _savingsAccounts = updated);
   }
 
   @override
@@ -100,14 +101,15 @@ class _AppShellState extends State<AppShell> {
             activeDebtCount: _activeDebtCount,
             activeReceivableCount: _activeReceivableCount,
             nextDebtDueDate: _nextDebtDueDate,
-            savingsDistribution: _savingsDistribution,
-            completedSavingsGoals: _completedSavingsGoals,
-            totalSavingsGoals: _totalSavingsGoals,
+            savingsTotal: _totalSavings,
+            savingsAccountCount: _savingsAccountCount,
+            savingsTargetsMet: _savingsTargetsMet,
+            savingsTargetsSet: _savingsTargetsSet,
           ),
           AnalyticsScreen(isBalanceVisible: _isBalanceVisible),
           SavingsScreen(
-            savingsGoals: _savingsGoals,
-            onSavingsChanged: _onSavingsChanged,
+            accounts: _savingsAccounts,
+            onAccountsChanged: _onSavingsChanged,
             isBalanceVisible: _isBalanceVisible,
           ),
           DebtsScreen(

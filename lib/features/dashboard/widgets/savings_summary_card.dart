@@ -5,30 +5,33 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import 'ribbed_mesh_background.dart';
 
-/// Warm sunset bento card — Savings Goals.
-class SavingsDistribution extends StatelessWidget {
-  const SavingsDistribution({
+/// Warm sunset bento card — combined savings total across all accounts.
+class SavingsSummaryCard extends StatelessWidget {
+  const SavingsSummaryCard({
     super.key,
-    required this.distribution,
+    required this.totalSaved,
+    required this.accountCount,
+    required this.targetsMet,
+    required this.targetsSet,
     required this.isBalanceVisible,
-    this.completedGoals = 2,
-    this.totalGoals = 4,
     this.onTap,
   });
 
-  final List<SavingsCategory> distribution;
+  final double totalSaved;
+  final int accountCount;
+  final int targetsMet;
+  final int targetsSet;
   final bool isBalanceVisible;
-  final int completedGoals;
-  final int totalGoals;
   final VoidCallback? onTap;
-
-  double get _totalSavings {
-    return distribution.fold<double>(0, (total, c) => total + c.amount);
-  }
 
   @override
   Widget build(BuildContext context) {
-    final total = _totalSavings;
+    final subtitle = accountCount == 0
+        ? 'No accounts yet'
+        : 'Across $accountCount accounts';
+    final caption = targetsSet > 0
+        ? '$targetsMet of $targetsSet targets met'
+        : 'No targets set';
 
     return RibbedMeshBackground(
       gradient: AppColors.savingsWarmGradient,
@@ -39,6 +42,7 @@ class SavingsDistribution extends StatelessWidget {
           onTap: onTap,
           splashColor: Colors.white.withValues(alpha: 0.18),
           highlightColor: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(22),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -48,7 +52,7 @@ class SavingsDistribution extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Savings Goals',
+                    'Savings',
                     style: AppTypography.cardTitle.copyWith(
                       color: Colors.white,
                     ),
@@ -56,7 +60,7 @@ class SavingsDistribution extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Daily Savings',
+                  subtitle,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.80),
                     fontSize: 12,
@@ -78,7 +82,7 @@ class SavingsDistribution extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      isBalanceVisible ? Money.format(total) : '••••••••',
+                      isBalanceVisible ? Money.format(totalSaved) : '••••••••',
                       style: AppTypography.cardValue.copyWith(
                         color: Colors.white,
                       ),
@@ -87,7 +91,7 @@ class SavingsDistribution extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '$completedGoals/$totalGoals goals',
+                  caption,
                   style: AppTypography.cardCaption.copyWith(
                     color: Colors.white.withValues(alpha: 0.80),
                   ),
@@ -99,16 +103,4 @@ class SavingsDistribution extends StatelessWidget {
       ),
     );
   }
-}
-
-class SavingsCategory {
-  const SavingsCategory({
-    required this.name,
-    required this.amount,
-    required this.color,
-  });
-
-  final String name;
-  final double amount;
-  final Color color;
 }
