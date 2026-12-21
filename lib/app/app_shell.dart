@@ -7,6 +7,7 @@ import '../features/debts/models/debt_item.dart';
 import '../features/debts/screens/debts_screen.dart';
 import '../features/savings/models/savings_account.dart';
 import '../features/savings/screens/savings_screen.dart';
+import '../features/settings/screens/settings_screen.dart';
 import 'theme/app_theme.dart';
 
 class AppShell extends StatefulWidget {
@@ -117,50 +118,12 @@ class _AppShellState extends State<AppShell> {
             onDebtsChanged: _onDebtsChanged,
             isBalanceVisible: _isBalanceVisible,
           ),
-          const _PlaceholderTab(label: 'Settings'),
+          SettingsScreen(isBalanceVisible: _isBalanceVisible),
         ],
       ),
       bottomNavigationBar: DashboardBottomNavigation(
         currentIndex: _currentIndex,
         onDestinationSelected: _onNavigate,
-      ),
-    );
-  }
-}
-
-class _PlaceholderTab extends StatelessWidget {
-  const _PlaceholderTab({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return ColoredBox(
-      color: palette.canvas,
-      child: SafeArea(
-        bottom: false,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: palette.ink,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Coming soon',
-                style: TextStyle(color: palette.inkMuted, fontSize: 14),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
