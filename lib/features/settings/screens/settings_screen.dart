@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../app/user_profile.dart';
 import '../models/master_data.dart';
 import '../widgets/account_form_sheet.dart';
 import '../widgets/category_form_sheet.dart';
@@ -208,6 +209,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 20),
 
+const _SectionLabel('Profile'),
+            const SizedBox(height: 8),
+            _GroupedContainer(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: palette.border,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: Text(
+                          kMockUser.initials,
+                          style: TextStyle(
+                            color: palette.inkMuted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            kMockUser.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.rowTitle.copyWith(
+                              color: palette.ink,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            kMockUser.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.rowMeta.copyWith(
+                              color: palette.inkMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
             const _SectionLabel('Connection'),
             const SizedBox(height: 8),
             _buildConnectionCard(palette),

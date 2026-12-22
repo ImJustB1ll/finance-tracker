@@ -8,6 +8,7 @@ import '../features/debts/screens/debts_screen.dart';
 import '../features/savings/models/savings_account.dart';
 import '../features/savings/screens/savings_screen.dart';
 import '../features/settings/screens/settings_screen.dart';
+import 'formatters.dart';
 import 'theme/app_theme.dart';
 
 class AppShell extends StatefulWidget {
@@ -24,7 +25,7 @@ class _AppShellState extends State<AppShell> {
   List<DebtItem> _debts = DebtMockData.initial();
   List<SavingsAccount> _savingsAccounts = SavingsMockData.initial();
 
-  // ── Debt getters ─────────────────────────────────────────────
+  // ── Debt getters (unchanged from Step 4) ─────────────────────
   double get _totalDebt => _debts
       .where((d) => d.type == DebtType.hutang && !d.isPaid)
       .fold(0, (sum, d) => sum + d.remainingAmount);
@@ -85,46 +86,52 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return Scaffold(
-      extendBody: true,
-      backgroundColor: palette.canvas,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: [
-          DashboardScreen(
-            isBalanceVisible: _isBalanceVisible,
-            onToggleBalanceVisibility: _toggleBalanceVisibility,
-            onNavigate: _onNavigate,
-            totalDebt: _totalDebt,
-            totalReceivables: _totalReceivables,
-            activeDebtCount: _activeDebtCount,
-            activeReceivableCount: _activeReceivableCount,
-            nextDebtDueDate: _nextDebtDueDate,
-            savingsTotal: _totalSavings,
-            savingsAccountCount: _savingsAccountCount,
-            savingsTargetsMet: _savingsTargetsMet,
-            savingsTargetsSet: _savingsTargetsSet,
+    // Rebuilds the whole tab tree when `appCurrency` changes so every
+    // Money.format() call re-evaluates with the new currency.
+    return ValueListenableBuilder<AppCurrency>(
+      valueListenable: appCurrency,
+      builder: (context, currency, _) {
+        final palette = context.palette;
+        return Scaffold(
+          extendBody: true,
+          backgroundColor: palette.canvas,
+          body: IndexedStack(
+            index: _currentIndex,
+            children: [
+              DashboardScreen(
+                isBalanceVisible: _isBalanceVisible,
+                onToggleBalanceVisibility: _toggleBalanceVisibility,
+                onNavigate: _onNavigate,
+                totalDebt: _totalDebt,
+                totalReceivables: _totalReceivables,
+                activeDebtCount: _activeDebtCount,
+                activeReceivableCount: _activeReceivableCount,
+                nextDebtDueDate: _nextDebtDueDate,
+                savingsTotal: _totalSavings,
+                savingsAccountCount: _savingsAccountCount,
+                savingsTargetsMet: _savingsTargetsMet,
+                savingsTargetsSet: _savingsTargetsSet,
+              ),
+              AnalyticsScreen(isBalanceVisible: _isBalanceVisible),
+              SavingsScreen(
+                accounts: _savingsAccounts,
+                onAccountsChanged: _onSavingsChanged,
+                isBalanceVisible: _isBalanceVisible,
+              ),
+              DebtsScreen(
+                debts: _debts,
+                onDebtsChanged: _onDebtsChanged,
+                isBalanceVisible: _isBalanceVisible,
+              ),
+              SettingsScreen(isBalanceVisible: _isBalanceVisible),
+            ],
           ),
-          AnalyticsScreen(isBalanceVisible: _isBalanceVisible),
-          SavingsScreen(
-            accounts: _savingsAccounts,
-            onAccountsChanged: _onSavingsChanged,
-            isBalanceVisible: _isBalanceVisible,
+          bottomNavigationBar: DashboardBottomNavigation(
+            currentIndex: _currentIndex,
+            onDestinationSelected: _onNavigate,
           ),
-          DebtsScreen(
-            debts: _debts,
-            onDebtsChanged: _onDebtsChanged,
-            isBalanceVisible: _isBalanceVisible,
-          ),
-          SettingsScreen(isBalanceVisible: _isBalanceVisible),
-        ],
-      ),
-      bottomNavigationBar: DashboardBottomNavigation(
-        currentIndex: _currentIndex,
-        onDestinationSelected: _onNavigate,
-      ),
+        );
+      },
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../app/user_profile.dart';
 import '../widgets/add_transaction_sheet.dart';
 import '../widgets/balance_card.dart';
 import '../widgets/cash_flow_summary.dart';
@@ -122,7 +123,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 132),
           children: [
             DashboardHeader(
-              userName: 'Michael',
+              userName: kMockUser.firstName,
               onNotificationsTap: () {
                 _showMessage('No new notifications.');
               },
