@@ -43,6 +43,7 @@ dependencies:
   connectivity_plus: ^7.3.2
   hive_ce_flutter: ^2.6.0
   material_ui: ^1.11.1
+  hive_ce: ^2.26.5
 
 dev_dependencies:
   flutter_test:

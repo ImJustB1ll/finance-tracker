@@ -37,9 +37,10 @@ app.*.symbols
 app.*.map.json
 .widget_preview/
 
-# Generated code (regenerate with `dart run build_runner build`)
-*.g.dart
-*.freezed.dart
+# Env files — commit only the template
+env.json
+env.*.json
+!env.example.json
 
 # ── Android ──────────────────────────────────────────────────────
 # Gradle caches & daemon locks (fixes "checksums.lock permission denied")
