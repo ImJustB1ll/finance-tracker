@@ -3,6 +3,10 @@ import 'package:finance_tracker/app/formatters.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'package:finance_tracker/app/app_shell.dart';
+import 'package:finance_tracker/core/providers/finance_provider.dart';
+import 'package:provider/provider.dart';
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -80,5 +84,19 @@ void main() {
     await tester.tap(find.text('Home').first);
     await tester.pumpAndSettle();
     expect(find.textContaining(r'$'), findsWidgets);
+  });
+
+    testWidgets('FinanceProvider is available via context when passed in', (
+    tester,
+  ) async {
+    final provider = FinanceProvider();
+    addTearDown(provider.dispose);
+
+    await tester.pumpWidget(FinanceTrackerApp(financeProvider: provider));
+    await tester.pumpAndSettle();
+
+    final ctx = tester.element(find.byType(AppShell));
+    final resolved = Provider.of<FinanceProvider>(ctx, listen: false);
+    expect(resolved, same(provider));
   });
 }

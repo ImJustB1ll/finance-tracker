@@ -3,6 +3,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
+import 'core/providers/finance_provider.dart';
 import 'core/services/local_storage_service.dart';
 
 void main() async {
@@ -11,11 +12,11 @@ void main() async {
   await initializeDateFormatting('id_ID', null);
   await initializeDateFormatting('en_US', null);
 
-  // Platform init first — sets the Hive storage directory.
   await Hive.initFlutter();
-
-  // Register adapters + open boxes. Safe to call before any UI runs.
   await LocalStorageService.instance.init();
 
-  runApp(const FinanceTrackerApp());
+  final financeProvider = FinanceProvider();
+  await financeProvider.bootstrap();
+
+  runApp(FinanceTrackerApp(financeProvider: financeProvider));
 }
