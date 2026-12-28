@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_theme.dart';
-import '../../../app/user_profile.dart';
 import '../widgets/add_transaction_sheet.dart';
 import '../widgets/balance_card.dart';
 import '../widgets/cash_flow_summary.dart';
@@ -9,6 +8,7 @@ import '../widgets/dashboard_header.dart';
 import '../widgets/debt_summary.dart';
 import '../widgets/recent_transactions.dart';
 import '../widgets/savings_summary_card.dart';
+import '../../../core/services/auth_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -123,7 +123,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 132),
           children: [
             DashboardHeader(
-              userName: kMockUser.firstName,
+              userName: AuthService.instance.currentUser?.firstName ?? 'There',
+              profileImageUrl: AuthService.instance.currentUser?.photoUrl,
               onNotificationsTap: () {
                 _showMessage('No new notifications.');
               },

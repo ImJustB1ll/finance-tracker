@@ -3,7 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
-import '../models/master_data.dart';
+import '../../../core/models/category_record.dart';
 
 class CategoryFormResult {
   const CategoryFormResult({
@@ -12,14 +12,14 @@ class CategoryFormResult {
     this.removeRequested = false,
   });
 
-  final MasterCategory? item;
+  final CategoryRecord? item;
   final bool isNew;
   final bool removeRequested;
 }
 
 Future<CategoryFormResult?> showCategoryFormSheet(
   BuildContext context, {
-  MasterCategory? existing,
+  CategoryRecord? existing,
 }) {
   return showModalBottomSheet<CategoryFormResult>(
     context: context,
@@ -33,25 +33,25 @@ Future<CategoryFormResult?> showCategoryFormSheet(
 class _CategoryFormSheet extends StatefulWidget {
   const _CategoryFormSheet({this.existing});
 
-  final MasterCategory? existing;
+  final CategoryRecord? existing;
 
   @override
   State<_CategoryFormSheet> createState() => _CategoryFormSheetState();
 }
 
 class _CategoryFormSheetState extends State<_CategoryFormSheet> {
-  static const List<Color> _colors = [
-    AppColors.catIndigo,
-    AppColors.catPurple,
-    AppColors.catTeal,
-    AppColors.catAmber,
-    AppColors.catPink,
-    AppColors.catGray,
+  static const List<String> _hexColors = [
+    '#5B6CFF', // catIndigo
+    '#9E77ED', // catPurple
+    '#2ED3B7', // catTeal
+    '#FDB022', // catAmber
+    '#F670C7', // catPink
+    '#98A2B3', // catGray
   ];
 
   late final TextEditingController _nameController;
-  late MasterCategoryType _type;
-  late Color _color;
+  late CategoryType _type;
+  late String _hexColor;
 
   bool get _isNew => widget.existing == null;
 
@@ -59,9 +59,9 @@ class _CategoryFormSheetState extends State<_CategoryFormSheet> {
   void initState() {
     super.initState();
     final e = widget.existing;
-    _nameController = TextEditingController(text: e?.name ?? '');
-    _type = e?.type ?? MasterCategoryType.expense;
-    _color = e?.color ?? _colors.first;
+    _nameController = TextEditingController(text: e?.nama ?? '');
+    _type = e?.tipe ?? CategoryType.pengeluaran;
+    _hexColor = e?.warnaHex ?? _hexColors.first;
   }
 
   @override
@@ -75,33 +75,30 @@ class _CategoryFormSheetState extends State<_CategoryFormSheet> {
   void _submit() {
     if (!_canSubmit) return;
 
-    final name = _nameController.text.trim();
-    final now = DateTime.now();
+    final nama = _nameController.text.trim();
 
     if (_isNew) {
-      final item = MasterCategory(
+      final item = CategoryRecord(
         id: const Uuid().v4(),
-        name: name,
-        type: _type,
-        color: _color,
-        updatedAt: now,
+        nama: nama,
+        tipe: _type,
+        warnaHex: _hexColor,
       );
       Navigator.of(context).pop(CategoryFormResult(item: item, isNew: true));
       return;
     }
 
     final updated = widget.existing!.copyWith(
-      name: name,
-      type: _type,
-      color: _color,
-      updatedAt: now,
+      nama: nama,
+      tipe: _type,
+      warnaHex: _hexColor,
     );
     Navigator.of(context).pop(CategoryFormResult(item: updated));
   }
 
   Future<void> _confirmRemove() async {
     final palette = context.palette;
-    final name = widget.existing?.name ?? '';
+    final name = widget.existing?.nama ?? '';
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -117,8 +114,8 @@ class _CategoryFormSheetState extends State<_CategoryFormSheet> {
           ),
         ),
         content: Text(
-          '$name will be removed. In the real backend, categories referenced '
-          'by transactions or budgets are archived instead of deleted.',
+          '$name will be removed. If this category has transactions or '
+          'budgets, it will be archived instead of deleted.',
           style: TextStyle(color: palette.inkMuted, fontSize: 14, height: 1.4),
         ),
         actions: [
@@ -197,15 +194,15 @@ class _CategoryFormSheetState extends State<_CategoryFormSheet> {
                   children: [
                     _PillChip(
                       label: 'Income',
-                      selected: _type == MasterCategoryType.income,
+                      selected: _type == CategoryType.pemasukan,
                       onTap: () =>
-                          setState(() => _type = MasterCategoryType.income),
+                          setState(() => _type = CategoryType.pemasukan),
                     ),
                     _PillChip(
                       label: 'Expense',
-                      selected: _type == MasterCategoryType.expense,
+                      selected: _type == CategoryType.pengeluaran,
                       onTap: () =>
-                          setState(() => _type = MasterCategoryType.expense),
+                          setState(() => _type = CategoryType.pengeluaran),
                     ),
                   ],
                 ),
@@ -217,11 +214,11 @@ class _CategoryFormSheetState extends State<_CategoryFormSheet> {
                   spacing: 4,
                   runSpacing: 4,
                   children: [
-                    for (final color in _colors)
+                    for (final hex in _hexColors)
                       _ColorSwatch(
-                        color: color,
-                        selected: _color == color,
-                        onTap: () => setState(() => _color = color),
+                        hex: hex,
+                        selected: _hexColor == hex,
+                        onTap: () => setState(() => _hexColor = hex),
                       ),
                   ],
                 ),
@@ -274,15 +271,15 @@ class _CategoryFormSheetState extends State<_CategoryFormSheet> {
   }
 }
 
+// ── Local helpers ───────────────────────────────────────────────
+
 class _CloseButton extends StatelessWidget {
   const _CloseButton({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return SizedBox(
       width: 44,
       height: 44,
@@ -311,7 +308,6 @@ class _CloseButton extends StatelessWidget {
 
 class _MicroLabel extends StatelessWidget {
   const _MicroLabel(this.text);
-
   final String text;
 
   @override
@@ -337,7 +333,6 @@ class _PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: selected ? palette.ctaBackground : Colors.transparent,
       shape: StadiumBorder(
@@ -369,19 +364,27 @@ class _PillChip extends StatelessWidget {
 
 class _ColorSwatch extends StatelessWidget {
   const _ColorSwatch({
-    required this.color,
+    required this.hex,
     required this.selected,
     required this.onTap,
   });
 
-  final Color color;
+  final String hex;
   final bool selected;
   final VoidCallback onTap;
+
+  Color _parse() {
+    final h = hex.replaceFirst('#', '');
+    if (h.length == 6) {
+      final v = int.tryParse(h, radix: 16);
+      if (v != null) return Color(0xFF000000 | v);
+    }
+    return AppColors.catGray;
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return SizedBox(
       width: 44,
       height: 44,
@@ -396,7 +399,7 @@ class _ColorSwatch extends StatelessWidget {
               width: 28,
               height: 28,
               decoration: BoxDecoration(
-                color: color,
+                color: _parse(),
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: selected ? palette.ink : Colors.transparent,
@@ -427,7 +430,6 @@ class _SheetTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: palette.border, width: 1),

@@ -1,10 +1,14 @@
+
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
-import '../../../app/user_profile.dart';
-import '../models/master_data.dart';
+import '../../../core/models/account_record.dart';
+import '../../../core/models/category_record.dart';
+import '../../../core/providers/finance_provider.dart';
+import '../../../core/services/auth_service.dart';
 import '../widgets/account_form_sheet.dart';
 import '../widgets/category_form_sheet.dart';
 
@@ -18,15 +22,10 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _connected = true;
-  bool _syncing = false;
-  DateTime _lastSync = DateTime.now().subtract(const Duration(minutes: 12));
   bool _biometricEnabled = false;
 
-  final List<MasterAccount> _accounts = MasterMockData.initialAccounts();
-  final List<MasterCategory> _categories = MasterMockData.initialCategories();
-
   // ── Helpers ──────────────────────────────────────────────────
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -35,33 +34,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
   }
 
-  String _lastSyncLabel() {
-    final diff = DateTime.now().difference(_lastSync);
+  String _lastSyncLabel(DateTime? last) {
+    if (last == null) return 'Never';
+    final diff = DateTime.now().difference(last);
     if (diff.inMinutes < 1) return 'Just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
     if (diff.inHours < 24) return '${diff.inHours} h ago';
-    return Dates.short(_lastSync);
+    return Dates.short(last);
+  }
+
+  String _shortId(String? id) {
+    if (id == null) return '—';
+    if (id.length <= 14) return id;
+    return '${id.substring(0, 10)}…${id.substring(id.length - 4)}';
   }
 
   // ── Connection ───────────────────────────────────────────────
-  Future<void> _syncNow() async {
-    if (_syncing || !_connected) return;
-    setState(() => _syncing = true);
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    setState(() {
-      _syncing = false;
-      _lastSync = DateTime.now();
-    });
-    _showMessage('Sync complete.');
-  }
 
-  void _reconnect() {
-    setState(() {
-      _connected = true;
-      _lastSync = DateTime.now();
-    });
-    _showMessage('Connected to Google Sheets.');
+  Future<void> _syncNow() async {
+    final provider = context.read<FinanceProvider>();
+    if (provider.isSyncing || !provider.isConnected) return;
+
+    await provider.syncNow();
+    if (!mounted) return;
+
+    if (provider.lastError == null) {
+      _showMessage('Sync complete.');
+    } else {
+      _showMessage('Sync failed: ${provider.lastError}');
+    }
   }
 
   Future<void> _confirmDisconnect() async {
@@ -80,8 +81,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         content: Text(
-          'This removes the saved Web App URL and wipes all local data on this '
-          'device. Data in your Google Sheet is not deleted.',
+          'This revokes the Google connection and wipes all local data on '
+          'this device. Your spreadsheet in Google Drive is not deleted.',
           style: TextStyle(color: palette.inkMuted, fontSize: 14, height: 1.4),
         ),
         actions: [
@@ -103,17 +104,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
 
-    if (confirmed == true && mounted) {
-      setState(() {
-        _connected = false;
-        _accounts.clear();
-        _categories.clear();
-      });
-      _showMessage('Disconnected. Local cache wiped.');
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await AuthService.instance.disconnect();
+    } catch (_) {
+      // Best effort.
     }
+    if (!mounted) return;
+
+    try {
+      await context.read<FinanceProvider>().disconnect();
+    } catch (_) {
+      // Best effort. StartupGate will still rebuild if provider notifies.
+    }
+    // StartupGate rebuilds automatically — this screen is disposed.
   }
 
   // ── Preferences ──────────────────────────────────────────────
+
   void _setCurrency(AppCurrency value) {
     if (appCurrency.value == value) return;
     appCurrency.value = value;
@@ -123,58 +132,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ── Master data ──────────────────────────────────────────────
-  Future<void> _openAccountForm({MasterAccount? existing}) async {
+
+  Future<void> _openAccountForm({AccountRecord? existing}) async {
     final result = await showAccountFormSheet(context, existing: existing);
     if (!mounted || result == null) return;
 
+    final provider = context.read<FinanceProvider>();
+
     if (result.removeRequested) {
-      setState(() => _accounts.removeWhere((a) => a.id == existing?.id));
-      _showMessage('Account removed.');
+      final id = existing?.id;
+      if (id != null) {
+        await provider.deleteAccount(id);
+        if (mounted) _showMessage('Account removed.');
+      }
       return;
     }
 
     final item = result.item;
     if (item == null) return;
 
-    setState(() {
-      final index = _accounts.indexWhere((a) => a.id == item.id);
-      if (index >= 0) {
-        _accounts[index] = item;
-      } else {
-        _accounts.insert(0, item);
-      }
-    });
-    _showMessage(result.isNew ? 'Account added.' : 'Account updated.');
+    await provider.saveAccount(item);
+    if (mounted) {
+      _showMessage(result.isNew ? 'Account added.' : 'Account updated.');
+    }
   }
 
-  Future<void> _openCategoryForm({MasterCategory? existing}) async {
+  Future<void> _openCategoryForm({CategoryRecord? existing}) async {
     final result = await showCategoryFormSheet(context, existing: existing);
     if (!mounted || result == null) return;
 
+    final provider = context.read<FinanceProvider>();
+
     if (result.removeRequested) {
-      setState(() => _categories.removeWhere((c) => c.id == existing?.id));
-      _showMessage('Category removed.');
+      final id = existing?.id;
+      if (id != null) {
+        await provider.deleteCategory(id);
+        if (mounted) _showMessage('Category removed.');
+      }
       return;
     }
 
     final item = result.item;
     if (item == null) return;
 
-    setState(() {
-      final index = _categories.indexWhere((c) => c.id == item.id);
-      if (index >= 0) {
-        _categories[index] = item;
-      } else {
-        _categories.insert(0, item);
-      }
-    });
-    _showMessage(result.isNew ? 'Category added.' : 'Category updated.');
+    await provider.saveCategory(item);
+    if (mounted) {
+      _showMessage(result.isNew ? 'Category added.' : 'Category updated.');
+    }
   }
 
   void _seedPresets() {
-    final existingNames = _categories.map((c) => c.name.toLowerCase()).toSet();
-    final toAdd = MasterMockData.presets()
-        .where((c) => !existingNames.contains(c.name.toLowerCase()))
+    final provider = context.read<FinanceProvider>();
+    final existing = provider.categories
+        .map((c) => c.nama.toLowerCase())
+        .toSet();
+    final toAdd = _presetCategories()
+        .where((c) => !existing.contains(c.nama.toLowerCase()))
         .toList();
 
     if (toAdd.isEmpty) {
@@ -182,14 +195,93 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    setState(() => _categories.addAll(toAdd));
+    for (final c in toAdd) {
+      provider.saveCategory(c);
+    }
     _showMessage('${toAdd.length} preset categories added.');
   }
 
+  List<CategoryRecord> _presetCategories() {
+    return [
+      CategoryRecord(
+        id: 'preset-gaji',
+        nama: 'Gaji',
+        tipe: CategoryType.pemasukan,
+        warnaHex: '#5B6CFF',
+      ),
+      CategoryRecord(
+        id: 'preset-bonus',
+        nama: 'Bonus',
+        tipe: CategoryType.pemasukan,
+        warnaHex: '#9E77ED',
+      ),
+      CategoryRecord(
+        id: 'preset-investasi',
+        nama: 'Investasi',
+        tipe: CategoryType.pemasukan,
+        warnaHex: '#2ED3B7',
+      ),
+      CategoryRecord(
+        id: 'preset-makan',
+        nama: 'Makan & Minum',
+        tipe: CategoryType.pengeluaran,
+        warnaHex: '#FDB022',
+      ),
+      CategoryRecord(
+        id: 'preset-transport',
+        nama: 'Transportasi',
+        tipe: CategoryType.pengeluaran,
+        warnaHex: '#2ED3B7',
+      ),
+      CategoryRecord(
+        id: 'preset-belanja',
+        nama: 'Belanja',
+        tipe: CategoryType.pengeluaran,
+        warnaHex: '#F670C7',
+      ),
+      CategoryRecord(
+        id: 'preset-tagihan',
+        nama: 'Tagihan',
+        tipe: CategoryType.pengeluaran,
+        warnaHex: '#9E77ED',
+      ),
+      CategoryRecord(
+        id: 'preset-hiburan',
+        nama: 'Hiburan',
+        tipe: CategoryType.pengeluaran,
+        warnaHex: '#5B6CFF',
+      ),
+      CategoryRecord(
+        id: 'preset-kesehatan',
+        nama: 'Kesehatan',
+        tipe: CategoryType.pengeluaran,
+        warnaHex: '#F670C7',
+      ),
+      CategoryRecord(
+        id: 'preset-pendidikan',
+        nama: 'Pendidikan',
+        tipe: CategoryType.pengeluaran,
+        warnaHex: '#5B6CFF',
+      ),
+      CategoryRecord(
+        id: 'preset-lain',
+        nama: 'Lainnya',
+        tipe: CategoryType.pengeluaran,
+        warnaHex: '#98A2B3',
+      ),
+    ];
+  }
+
   // ── Build ────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final provider = context.watch<FinanceProvider>();
+    final user = AuthService.instance.currentUser;
+
+    final accounts = provider.accounts;
+    final categories = provider.categories;
 
     return ColoredBox(
       color: palette.canvas,
@@ -209,7 +301,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 20),
 
-const _SectionLabel('Profile'),
+            // ── Profile ──────────────────────────────────────
+            const _SectionLabel('Profile'),
             const SizedBox(height: 8),
             _GroupedContainer(
               child: Padding(
@@ -226,14 +319,13 @@ const _SectionLabel('Profile'),
                         color: palette.border,
                         shape: BoxShape.circle,
                       ),
-                      child: Center(
-                        child: Text(
-                          kMockUser.initials,
-                          style: TextStyle(
-                            color: palette.inkMuted,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        user?.initials ?? '?',
+                        style: TextStyle(
+                          color: palette.inkMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -243,7 +335,7 @@ const _SectionLabel('Profile'),
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            kMockUser.displayName,
+                            user?.displayName ?? 'Not signed in',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.rowTitle.copyWith(
@@ -253,7 +345,7 @@ const _SectionLabel('Profile'),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            kMockUser.email,
+                            user?.email ?? '—',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.rowMeta.copyWith(
@@ -269,9 +361,11 @@ const _SectionLabel('Profile'),
               ),
             ),
             const SizedBox(height: 24),
+
+            // ── Connection ───────────────────────────────────
             const _SectionLabel('Connection'),
             const SizedBox(height: 8),
-            _buildConnectionCard(palette),
+            _buildConnectionCard(palette, provider),
 
             const SizedBox(height: 24),
             const _SectionLabel('Preferences'),
@@ -286,7 +380,7 @@ const _SectionLabel('Profile'),
             ),
             const SizedBox(height: 8),
             _GroupedContainer(
-              child: _accounts.isEmpty
+              child: accounts.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 22),
                       child: Center(
@@ -301,14 +395,14 @@ const _SectionLabel('Profile'),
                     )
                   : Column(
                       children: [
-                        for (var i = 0; i < _accounts.length; i++) ...[
+                        for (var i = 0; i < accounts.length; i++) ...[
                           _AccountRow(
-                            account: _accounts[i],
+                            account: accounts[i],
                             isBalanceVisible: widget.isBalanceVisible,
                             onTap: () =>
-                                _openAccountForm(existing: _accounts[i]),
+                                _openAccountForm(existing: accounts[i]),
                           ),
-                          if (i != _accounts.length - 1)
+                          if (i != accounts.length - 1)
                             Container(height: 1, color: palette.hairline),
                         ],
                       ],
@@ -325,7 +419,7 @@ const _SectionLabel('Profile'),
             _GroupedContainer(
               child: Column(
                 children: [
-                  if (_categories.isEmpty)
+                  if (categories.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 22),
                       child: Center(
@@ -339,13 +433,12 @@ const _SectionLabel('Profile'),
                       ),
                     )
                   else
-                    for (var i = 0; i < _categories.length; i++) ...[
+                    for (var i = 0; i < categories.length; i++) ...[
                       _CategoryRow(
-                        category: _categories[i],
-                        onTap: () =>
-                            _openCategoryForm(existing: _categories[i]),
+                        category: categories[i],
+                        onTap: () => _openCategoryForm(existing: categories[i]),
                       ),
-                      if (i != _categories.length - 1)
+                      if (i != categories.length - 1)
                         Container(height: 1, color: palette.hairline),
                     ],
                   Container(height: 1, color: palette.hairline),
@@ -388,7 +481,7 @@ const _SectionLabel('Profile'),
             const _SectionLabel('Data & Privacy'),
             const SizedBox(height: 8),
             _GroupedContainer(
-              child: _connected
+              child: provider.isConnected
                   ? Material(
                       color: Colors.transparent,
                       child: InkWell(
@@ -441,7 +534,13 @@ const _SectionLabel('Profile'),
   }
 
   // ── Connection card ──────────────────────────────────────────
-  Widget _buildConnectionCard(AppPalette palette) {
+
+  Widget _buildConnectionCard(AppPalette palette, FinanceProvider provider) {
+    final isConnected = provider.isConnected;
+    final isSyncing = provider.isSyncing;
+    final pending = provider.pendingCount;
+    final failed = provider.failedCount;
+
     return _GroupedContainer(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -463,15 +562,15 @@ const _SectionLabel('Profile'),
                   width: 8,
                   height: 8,
                   decoration: BoxDecoration(
-                    color: _connected ? palette.income : palette.expense,
+                    color: isConnected ? palette.income : palette.expense,
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  _connected ? 'Connected' : 'Not connected',
+                  isConnected ? 'Connected' : 'Not connected',
                   style: TextStyle(
-                    color: _connected ? palette.income : palette.expense,
+                    color: isConnected ? palette.income : palette.expense,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
@@ -479,104 +578,91 @@ const _SectionLabel('Profile'),
               ],
             ),
           ),
-          Container(height: 1, color: palette.hairline),
-          _connectionRow(palette, 'Web App URL', 'Not yet'),
-          if (_connected) ...[
+          if (isConnected) ...[
             Container(height: 1, color: palette.hairline),
-            _connectionRow(palette, 'Last synced', _lastSyncLabel()),
-          ],
-          Container(height: 1, color: palette.hairline),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: _connected
-                ? Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 44,
-                          child: FilledButton(
-                            onPressed: _syncing ? null : _syncNow,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: palette.ctaBackground,
-                              foregroundColor: palette.ctaForeground,
-                              disabledBackgroundColor: palette.ctaBackground
-                                  .withValues(alpha: 0.5),
-                              disabledForegroundColor: palette.ctaForeground,
-                              elevation: 0,
-                              shape: const StadiumBorder(),
-                              textStyle: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            child: _syncing
-                                ? Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SizedBox(
-                                        width: 14,
-                                        height: 14,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: palette.ctaForeground,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Text('Syncing…'),
-                                    ],
-                                  )
-                                : const Text('Sync Now'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SizedBox(
-                          height: 44,
-                          child: OutlinedButton(
-                            onPressed: () => _showMessage(
-                              'URL editing is not available yet.',
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: palette.ink,
-                              side: BorderSide(color: palette.border),
-                              shape: const StadiumBorder(),
-                              textStyle: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            child: const Text('Change URL'),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: FilledButton(
-                      onPressed: _reconnect,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: palette.ctaBackground,
-                        foregroundColor: palette.ctaForeground,
-                        elevation: 0,
-                        shape: const StadiumBorder(),
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: const Text('Connect Google Sheets'),
+            _connectionRow(
+              palette,
+              'Spreadsheet',
+              _shortId(provider.spreadsheetId),
+            ),
+            Container(height: 1, color: palette.hairline),
+            _connectionRow(
+              palette,
+              'Last synced',
+              _lastSyncLabel(provider.lastSyncAt),
+            ),
+            if (pending > 0 || failed > 0) ...[
+              Container(height: 1, color: palette.hairline),
+              _connectionRow(
+                palette,
+                failed > 0 ? 'Failed syncs' : 'Pending syncs',
+                failed > 0 ? '$failed (tap Sync Now to retry)' : '$pending',
+                valueColor: failed > 0 ? palette.expense : palette.ink,
+              ),
+            ],
+            Container(height: 1, color: palette.hairline),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: FilledButton(
+                  onPressed: isSyncing ? null : _syncNow,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.ctaBackground,
+                    foregroundColor: palette.ctaForeground,
+                    disabledBackgroundColor: palette.ctaBackground.withValues(
+                      alpha: 0.5,
+                    ),
+                    disabledForegroundColor: palette.ctaForeground,
+                    elevation: 0,
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-          ),
+                  child: isSyncing
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: palette.ctaForeground,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Text('Syncing…'),
+                          ],
+                        )
+                      : const Text('Sync Now'),
+                ),
+              ),
+            ),
+          ] else ...[
+            Container(height: 1, color: palette.hairline),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Text(
+                'Your sheet will be created on next sign-in.',
+                style: TextStyle(color: palette.inkMuted, fontSize: 12),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _connectionRow(AppPalette palette, String label, String value) {
+  Widget _connectionRow(
+    AppPalette palette,
+    String label,
+    String value, {
+    Color? valueColor,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -595,7 +681,7 @@ const _SectionLabel('Profile'),
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,
               style: TextStyle(
-                color: palette.ink,
+                color: valueColor ?? palette.ink,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -608,6 +694,7 @@ const _SectionLabel('Profile'),
   }
 
   // ── Preferences card ─────────────────────────────────────────
+
   Widget _buildPreferencesCard(AppPalette palette) {
     return _GroupedContainer(
       child: Column(
@@ -697,7 +784,6 @@ const _SectionLabel('Profile'),
 
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
-
   final String text;
 
   @override
@@ -719,7 +805,6 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Row(
       children: [
         Expanded(
@@ -750,13 +835,11 @@ class _SectionHeader extends StatelessWidget {
 
 class _GroupedContainer extends StatelessWidget {
   const _GroupedContainer({required this.child});
-
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -775,7 +858,7 @@ class _AccountRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final MasterAccount account;
+  final AccountRecord account;
   final bool isBalanceVisible;
   final VoidCallback onTap;
 
@@ -783,7 +866,7 @@ class _AccountRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final balanceText = isBalanceVisible
-        ? Money.formatWhole(account.openingBalance)
+        ? Money.formatWhole(account.saldoAwal)
         : '••••••';
 
     return Material(
@@ -799,7 +882,7 @@ class _AccountRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      account.name,
+                      account.nama,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.rowTitle.copyWith(
@@ -809,7 +892,7 @@ class _AccountRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${account.type.label} • Opening $balanceText',
+                      '${account.tipe.label} • Opening $balanceText',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.rowMeta.copyWith(
@@ -837,7 +920,7 @@ class _AccountRow extends StatelessWidget {
 class _CategoryRow extends StatelessWidget {
   const _CategoryRow({required this.category, required this.onTap});
 
-  final MasterCategory category;
+  final CategoryRecord category;
   final VoidCallback onTap;
 
   @override
@@ -866,7 +949,7 @@ class _CategoryRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      category.name,
+                      category.nama,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.rowTitle.copyWith(
@@ -876,7 +959,7 @@ class _CategoryRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      category.type.label,
+                      category.tipe.label,
                       style: AppTypography.rowMeta.copyWith(
                         color: palette.inkMuted,
                         fontSize: 12,
@@ -913,7 +996,6 @@ class _PillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: selected ? palette.ctaBackground : Colors.transparent,
       shape: StadiumBorder(

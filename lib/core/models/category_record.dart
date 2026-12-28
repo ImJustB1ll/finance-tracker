@@ -117,3 +117,14 @@ class CategoryRecord extends HiveObject {
     );
   }
 }
+
+extension CategoryTypeX on CategoryType {
+  String get label {
+    switch (this) {
+      case CategoryType.pemasukan:
+        return 'Income';
+      case CategoryType.pengeluaran:
+        return 'Expense';
+    }
+  }
+}

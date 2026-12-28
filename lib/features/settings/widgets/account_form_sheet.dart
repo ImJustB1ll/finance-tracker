@@ -3,7 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
-import '../models/master_data.dart';
+import '../../../core/models/account_record.dart';
 
 class AccountFormResult {
   const AccountFormResult({
@@ -12,14 +12,14 @@ class AccountFormResult {
     this.removeRequested = false,
   });
 
-  final MasterAccount? item;
+  final AccountRecord? item;
   final bool isNew;
   final bool removeRequested;
 }
 
 Future<AccountFormResult?> showAccountFormSheet(
   BuildContext context, {
-  MasterAccount? existing,
+  AccountRecord? existing,
 }) {
   return showModalBottomSheet<AccountFormResult>(
     context: context,
@@ -33,7 +33,7 @@ Future<AccountFormResult?> showAccountFormSheet(
 class _AccountFormSheet extends StatefulWidget {
   const _AccountFormSheet({this.existing});
 
-  final MasterAccount? existing;
+  final AccountRecord? existing;
 
   @override
   State<_AccountFormSheet> createState() => _AccountFormSheetState();
@@ -42,7 +42,7 @@ class _AccountFormSheet extends StatefulWidget {
 class _AccountFormSheetState extends State<_AccountFormSheet> {
   late final TextEditingController _nameController;
   late final TextEditingController _balanceController;
-  late MasterAccountType _type;
+  late AccountType _type;
 
   bool get _isNew => widget.existing == null;
 
@@ -50,11 +50,11 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
   void initState() {
     super.initState();
     final e = widget.existing;
-    _nameController = TextEditingController(text: e?.name ?? '');
+    _nameController = TextEditingController(text: e?.nama ?? '');
     _balanceController = TextEditingController(
-      text: e == null ? '' : _amountString(e.openingBalance),
+      text: e == null ? '' : _amountString(e.saldoAwal),
     );
-    _type = e?.type ?? MasterAccountType.bank;
+    _type = e?.tipe ?? AccountType.bank;
   }
 
   @override
@@ -82,34 +82,31 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
   void _submit() {
     if (!_canSubmit) return;
 
-    final name = _nameController.text.trim();
+    final nama = _nameController.text.trim();
     final balance = _parsedBalance ?? 0;
-    final now = DateTime.now();
 
     if (_isNew) {
-      final item = MasterAccount(
+      final item = AccountRecord(
         id: const Uuid().v4(),
-        name: name,
-        type: _type,
-        openingBalance: balance,
-        updatedAt: now,
+        nama: nama,
+        tipe: _type,
+        saldoAwal: balance,
       );
       Navigator.of(context).pop(AccountFormResult(item: item, isNew: true));
       return;
     }
 
     final updated = widget.existing!.copyWith(
-      name: name,
-      type: _type,
-      openingBalance: balance,
-      updatedAt: now,
+      nama: nama,
+      tipe: _type,
+      saldoAwal: balance,
     );
     Navigator.of(context).pop(AccountFormResult(item: updated));
   }
 
   Future<void> _confirmRemove() async {
     final palette = context.palette;
-    final name = widget.existing?.name ?? '';
+    final name = widget.existing?.nama ?? '';
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -125,8 +122,8 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
           ),
         ),
         content: Text(
-          '$name will be removed. In the real backend, accounts referenced '
-          'by transactions are archived instead of deleted.',
+          '$name will be removed. If this account has transactions, '
+          'it will be archived instead of deleted.',
           style: TextStyle(color: palette.inkMuted, fontSize: 14, height: 1.4),
         ),
         actions: [
@@ -204,21 +201,18 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
                   children: [
                     _PillChip(
                       label: 'Cash',
-                      selected: _type == MasterAccountType.cash,
-                      onTap: () =>
-                          setState(() => _type = MasterAccountType.cash),
+                      selected: _type == AccountType.tunai,
+                      onTap: () => setState(() => _type = AccountType.tunai),
                     ),
                     _PillChip(
                       label: 'Bank',
-                      selected: _type == MasterAccountType.bank,
-                      onTap: () =>
-                          setState(() => _type = MasterAccountType.bank),
+                      selected: _type == AccountType.bank,
+                      onTap: () => setState(() => _type = AccountType.bank),
                     ),
                     _PillChip(
                       label: 'E-Wallet',
-                      selected: _type == MasterAccountType.eWallet,
-                      onTap: () =>
-                          setState(() => _type = MasterAccountType.eWallet),
+                      selected: _type == AccountType.eWallet,
+                      onTap: () => setState(() => _type = AccountType.eWallet),
                     ),
                   ],
                 ),
@@ -284,15 +278,15 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
   }
 }
 
+// ── Local helpers ───────────────────────────────────────────────
+
 class _CloseButton extends StatelessWidget {
   const _CloseButton({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return SizedBox(
       width: 44,
       height: 44,
@@ -321,7 +315,6 @@ class _CloseButton extends StatelessWidget {
 
 class _MicroLabel extends StatelessWidget {
   const _MicroLabel(this.text);
-
   final String text;
 
   @override
@@ -347,7 +340,6 @@ class _PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: selected ? palette.ctaBackground : Colors.transparent,
       shape: StadiumBorder(
@@ -397,7 +389,6 @@ class _SheetTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: palette.border, width: 1),

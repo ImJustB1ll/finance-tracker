@@ -16,7 +16,6 @@ void main() async {
   await LocalStorageService.instance.init();
 
   final financeProvider = FinanceProvider();
-  await financeProvider.bootstrap();
 
   runApp(FinanceTrackerApp(financeProvider: financeProvider));
 }

@@ -110,3 +110,18 @@ class AccountRecord extends HiveObject {
     );
   }
 }
+
+/// Human-readable label for [AccountType] — UI copy in English while
+/// the wire value stays Indonesian.
+extension AccountTypeX on AccountType {
+  String get label {
+    switch (this) {
+      case AccountType.tunai:
+        return 'Cash';
+      case AccountType.bank:
+        return 'Bank';
+      case AccountType.eWallet:
+        return 'E-Wallet';
+    }
+  }
+}

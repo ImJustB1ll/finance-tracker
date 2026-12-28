@@ -30,6 +30,41 @@ class AuthResult {
   final String accessToken;
 }
 
+/// Synchronous, token-free user profile snapshot. Derived from the
+/// currently signed-in [GoogleSignInAccount]. Used by UI (profile
+/// header, settings card) without forcing a token refresh.
+class AuthUserInfo {
+  const AuthUserInfo({
+    required this.userId,
+    required this.email,
+    required this.displayName,
+    this.photoUrl,
+  });
+
+  final String userId;
+  final String email;
+  final String displayName;
+  final String? photoUrl;
+
+  /// First word of [displayName] — for compact greetings.
+  String get firstName {
+    final t = displayName.trim();
+    if (t.isEmpty) return email.split('@').first;
+    return t.split(RegExp(r'\s+')).first;
+  }
+
+  /// Two-letter initials for avatar fallbacks.
+  String get initials {
+    final t = displayName.trim();
+    if (t.isEmpty) return '?';
+    final parts = t.split(RegExp(r'\s+'));
+    if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return t[0].toUpperCase();
+  }
+}
+
 /// Typed failure — carries a short machine-readable [code] so callers
 /// can branch without string matching on [message].
 class AuthException implements Exception {
@@ -76,6 +111,21 @@ class AuthService {
 
   String? get currentEmail => _account?.email;
 
+    /// Synchronous snapshot of the signed-in user. Returns null when not
+  /// signed in. Reads from the cached `_account` — no async token call.
+  AuthUserInfo? get currentUser {
+    final account = _account;
+    if (account == null) return null;
+    return AuthUserInfo(
+      userId: account.id,
+      email: account.email,
+      displayName: (account.displayName?.isNotEmpty == true)
+          ? account.displayName!
+          : account.email.split('@').first,
+      photoUrl: account.photoUrl,
+    );
+  }
+
   /// Must be called once before any other method. Reads the Web OAuth
   /// client ID from [AppEnv] and configures GoogleSignIn with it as the
   /// `serverClientId` (required on Android to mint access tokens).
@@ -98,12 +148,13 @@ class AuthService {
     _initialized = true;
   }
 
-  /// Attempts a silent sign-in using any prior session. Returns `null`
-  /// when no previous session exists (first launch, after Disconnect,
-  /// after sign-out) — caller should route to SetupScreen in that case.
+    /// Attempts a silent sign-in using any prior session. Returns the
+  /// user info when a session exists, or `null` otherwise. **No token
+  /// fetch** — [getAccessToken] is called lazily when an API request
+  /// actually needs one.
   ///
   /// Never throws — any failure degrades to `null`.
-  Future<AuthResult?> trySilentSignIn() async {
+  Future<AuthUserInfo?> trySilentSignIn() async {
     if (!_initialized) return null;
 
     try {
@@ -112,8 +163,7 @@ class AuthService {
       if (account == null) return null;
 
       _account = account;
-      final token = await _ensureAccessToken(account);
-      return _toResult(account, token);
+      return currentUser;
     } catch (_) {
       _account = null;
       return null;

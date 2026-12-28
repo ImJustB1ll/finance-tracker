@@ -150,6 +150,11 @@ class FinanceProvider extends ChangeNotifier {
 
   // ── Lifecycle ───────────────────────────────────────────────────
 
+    /// Loads local Hive state and reads the stored spreadsheet ID.
+  /// Does **not** trigger a sync — [StartupGate] calls [syncNow] only
+  /// after auth is confirmed (see `lib/app/startup_gate.dart`). This
+  /// avoids a boot-time sync failing with `not_signed_in` when auth
+  /// hasn't initialized yet.
   Future<void> bootstrap() async {
     if (_bootstrapped) return;
 
@@ -158,10 +163,6 @@ class FinanceProvider extends ChangeNotifier {
     _spreadsheetId = await _config.getSpreadsheetId();
     _bootstrapped = true;
     _safeNotify();
-
-    if (_spreadsheetId != null) {
-      unawaited(syncNow());
-    }
   }
 
   @override
