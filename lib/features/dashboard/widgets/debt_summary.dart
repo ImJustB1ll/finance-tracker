@@ -23,14 +23,17 @@ class DebtSummary extends StatelessWidget {
   final int activeDebtCount;
   final int activeReceivableCount;
   final bool isBalanceVisible;
-  final DateTime nextDebtDueDate;
+  final DateTime? nextDebtDueDate;
   final VoidCallback? onViewDetailsTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final isOverdue = nextDebtDueDate.isBefore(DateTime.now());
-    final dueText = 'Next due ${Dates.short(nextDebtDueDate)}';
+    final isOverdue =
+        nextDebtDueDate != null && nextDebtDueDate!.isBefore(DateTime.now());
+    final dueText = nextDebtDueDate == null
+        ? 'No upcoming due dates'
+        : 'Next due ${Dates.short(nextDebtDueDate!)}';
 
     return RibbedMeshBackground(
       gradient: AppColors.darkSlateCardGradient,

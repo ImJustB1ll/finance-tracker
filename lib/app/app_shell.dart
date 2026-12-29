@@ -25,48 +25,6 @@ class _AppShellState extends State<AppShell> {
   List<DebtItem> _debts = DebtMockData.initial();
   List<SavingsAccount> _savingsAccounts = SavingsMockData.initial();
 
-  // ── Debt getters (unchanged from Step 4) ─────────────────────
-  double get _totalDebt => _debts
-      .where((d) => d.type == DebtType.hutang && !d.isPaid)
-      .fold(0, (sum, d) => sum + d.remainingAmount);
-
-  double get _totalReceivables => _debts
-      .where((d) => d.type == DebtType.piutang && !d.isPaid)
-      .fold(0, (sum, d) => sum + d.remainingAmount);
-
-  int get _activeDebtCount =>
-      _debts.where((d) => d.type == DebtType.hutang && !d.isPaid).length;
-
-  int get _activeReceivableCount =>
-      _debts.where((d) => d.type == DebtType.piutang && !d.isPaid).length;
-
-  DateTime get _nextDebtDueDate {
-    final active =
-        _debts
-            .where(
-              (d) =>
-                  d.type == DebtType.hutang && !d.isPaid && d.dueDate != null,
-            )
-            .toList()
-          ..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
-    return active.isNotEmpty
-        ? active.first.dueDate!
-        : DateTime.now().add(const Duration(days: 3));
-  }
-
-  // ── Savings getters ──────────────────────────────────────────
-  double get _totalSavings =>
-      _savingsAccounts.fold<double>(0, (sum, account) => sum + account.balance);
-
-  int get _savingsAccountCount => _savingsAccounts.length;
-
-  int get _savingsTargetsSet =>
-      _savingsAccounts.where((account) => account.hasTarget).length;
-
-  int get _savingsTargetsMet => _savingsAccounts
-      .where((account) => account.hasTarget && account.isTargetReached)
-      .length;
-
   void _onNavigate(int index) {
     if (index == _currentIndex) return;
     setState(() => _currentIndex = index);
@@ -102,15 +60,6 @@ class _AppShellState extends State<AppShell> {
                 isBalanceVisible: _isBalanceVisible,
                 onToggleBalanceVisibility: _toggleBalanceVisibility,
                 onNavigate: _onNavigate,
-                totalDebt: _totalDebt,
-                totalReceivables: _totalReceivables,
-                activeDebtCount: _activeDebtCount,
-                activeReceivableCount: _activeReceivableCount,
-                nextDebtDueDate: _nextDebtDueDate,
-                savingsTotal: _totalSavings,
-                savingsAccountCount: _savingsAccountCount,
-                savingsTargetsMet: _savingsTargetsMet,
-                savingsTargetsSet: _savingsTargetsSet,
               ),
               AnalyticsScreen(isBalanceVisible: _isBalanceVisible),
               SavingsScreen(
