@@ -38,13 +38,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
   }
 
-  Future<void> _openAddTransaction() async {
-    final item = await showAddTransactionSheet(context);
-    if (!mounted || item == null) return;
-    // Phase 3 Step 2 will wire provider.saveTransaction.
-    _showMessage('Transaction captured — persistence lands in the next step.');
-  }
+    Future<void> _openAddTransaction() async {
+    final provider = context.read<FinanceProvider>();
+    final result = await showAddTransactionSheet(context);
+    if (!mounted || result == null) return;
 
+    if (result.goToSettings) {
+      widget.onNavigate(4);
+      return;
+    }
+
+    final record = result.record;
+    if (record == null) return;
+
+    await provider.saveTransaction(record);
+    if (!mounted) return;
+    _showMessage('Transaction saved.');
+  }
+  
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
