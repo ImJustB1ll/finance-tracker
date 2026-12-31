@@ -4,40 +4,36 @@ import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
 
 /// Flat hairline-compatible upcoming payment row.
+///
+/// Consumes [dueLabel] from the DebtRecordUI extension so the Home row
+/// and the Debts tab speak the same vocabulary.
 class UpcomingPayment extends StatelessWidget {
   const UpcomingPayment({
     super.key,
     required this.partyName,
     required this.amount,
-    required this.dueDate,
+    required this.dueLabel,
     required this.isOverdue,
-    required this.isReceivable,
+    required this.isDueSoon,
     required this.isBalanceVisible,
   });
 
   final String partyName;
   final double amount;
-  final DateTime dueDate;
+  final String dueLabel;
   final bool isOverdue;
-  final bool isReceivable;
+  final bool isDueSoon;
   final bool isBalanceVisible;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final dateLabel = Dates.short(dueDate);
-
-    final statusLabel = isOverdue
-        ? 'Overdue'
-        : isReceivable
-        ? 'Receivable'
-        : 'Upcoming';
 
     final statusColor = isOverdue
         ? palette.expense
-        : isReceivable
-        ? palette.income
-        : palette.warning;
+        : isDueSoon
+        ? palette.warning
+        : palette.inkMuted;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
@@ -55,7 +51,9 @@ class UpcomingPayment extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '$statusLabel • $dateLabel',
+                  dueLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTypography.rowMeta.copyWith(color: statusColor),
                 ),
               ],

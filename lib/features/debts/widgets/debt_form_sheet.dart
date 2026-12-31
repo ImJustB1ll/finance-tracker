@@ -1,3 +1,4 @@
+import 'package:finance_tracker/app/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -9,14 +10,6 @@ import '../../../core/models/tx_record.dart';
 import '../../../core/providers/finance_provider.dart';
 import '../models/debt_item.dart';
 
-/// Result returned by [showDebtFormSheet].
-///
-/// [debt] is always set on success — the caller persists it via
-/// `provider.saveDebt`.
-///
-/// [linkedTransaction] is set when the user left the "Record to Account
-/// Balance" toggle ON. The caller persists it via
-/// `provider.saveTransaction`.
 class DebtFormResult {
   const DebtFormResult({
     required this.debt,
@@ -69,6 +62,8 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
     return e.paidAmount > 0 && !e.isPaid;
   }
 
+  bool get _isFullyPaid => widget.existing?.isPaid ?? false;
+
   @override
   void initState() {
     super.initState();
@@ -77,15 +72,18 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
     _amountController = TextEditingController(
       text: e == null
           ? ''
-          : (e.paidAmount > 0
-                ? _amountString(e.sisaNominal)
-                : _amountString(e.nominalAwal)),
+          : (e.isPaid
+                ? ''
+                : (e.paidAmount > 0
+                      ? _amountString(e.sisaNominal)
+                      : _amountString(e.nominalAwal))),
     );
     _noteController = TextEditingController(text: e?.catatan ?? '');
     _tipe = e?.tipe ?? DebtType.hutang;
     _dueDate = e?.jatuhTempo;
 
-    // Default the linked-account selector to the first active account.
+    // Default the linked-account selector to the first active account
+    // (only used for new debts — the toggle is hidden on edit).
     final accounts = context.read<FinanceProvider>().activeAccounts;
     if (accounts.isNotEmpty) {
       _selectedAccountId = accounts.first.id;
@@ -110,8 +108,21 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
   double? get _parsedAmount =>
       double.tryParse(_amountController.text.trim().replaceAll(',', ''));
 
-  bool get _canSubmit {
+  /// Amount fields are locked when a debt is either fully paid OR has
+  /// linked transactions. This prevents:
+  /// - wiping `nominalAwal` when editing a Lunas debt
+  /// - drifting `nominalAwal` away from linked Transaksi rows
+  bool _isAmountLocked(bool hasLinked) {
+    if (_isNew) return false;
+    return _isFullyPaid || hasLinked;
+  }
+
+  bool _canSubmitWith(bool hasLinked) {
     if (_partyController.text.trim().isEmpty) return false;
+
+    // Metadata-only edit — amount doesn't need validation.
+    if (!_isNew && _isAmountLocked(hasLinked)) return true;
+
     final amount = _parsedAmount;
     if (amount == null || amount <= 0) return false;
     if (_isNew && _recordToBalance && _selectedAccountId == null) return false;
@@ -157,14 +168,19 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
   }
 
   void _submit() {
-    if (!_canSubmit) return;
+    final provider = context.read<FinanceProvider>();
+    final hasLinked =
+        widget.existing != null &&
+        provider.transactions.any((t) => t.hutangId == widget.existing!.id);
+    if (!_canSubmitWith(hasLinked)) return;
 
-    final amount = _parsedAmount!;
     final note = _noteController.text.trim();
     final party = _partyController.text.trim();
     final now = DateTime.now();
 
+    // ── NEW ────────────────────────────────────────────────────────
     if (_isNew) {
+      final amount = _parsedAmount!;
       final debtId = const Uuid().v4();
       final today = DateTime(now.year, now.month, now.day);
       final debt = DebtRecord(
@@ -182,8 +198,6 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
 
       TransactionRecord? linked;
       if (_recordToBalance && _selectedAccountId != null) {
-        // Section 7.4: taking a loan → Pemasukan (income);
-        // lending money → Pengeluaran (expense).
         final isHutang = _tipe == DebtType.hutang;
         linked = TransactionRecord(
           id: const Uuid().v4(),
@@ -204,7 +218,27 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
       return;
     }
 
+    // ── EDIT ───────────────────────────────────────────────────────
     final existing = widget.existing!;
+    final locked = _isAmountLocked(hasLinked);
+
+    if (locked) {
+      // Preserve nominalAwal + sisaNominal + status. Only metadata
+      // (party / note / due date / tipe) changes.
+      final updated = existing.copyWith(
+        tipe: _tipe,
+        pihak: party,
+        jatuhTempo: _dueDate,
+        clearJatuhTempo: _dueDate == null,
+        catatan: note,
+        updatedAt: now,
+      );
+      Navigator.of(context).pop(DebtFormResult(debt: updated));
+      return;
+    }
+
+    // Free edit — either no linked tx, or new-ish debt.
+    final amount = _parsedAmount!;
     final nextInitial = _hasPartialPayment ? existing.nominalAwal : amount;
     final nextRemaining = amount;
 
@@ -216,10 +250,8 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
       jatuhTempo: _dueDate,
       clearJatuhTempo: _dueDate == null,
       catatan: note,
-      status: nextRemaining <= 0 ? DebtStatus.lunas : DebtStatus.belumLunas,
       updatedAt: now,
     );
-
     Navigator.of(context).pop(DebtFormResult(debt: updated));
   }
 
@@ -227,7 +259,14 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final activeAccounts = context.watch<FinanceProvider>().activeAccounts;
+    final provider = context.watch<FinanceProvider>();
+    final activeAccounts = provider.activeAccounts;
+
+    final hasLinked =
+        widget.existing != null &&
+        provider.transactions.any((t) => t.hutangId == widget.existing!.id);
+    final amountLocked = _isAmountLocked(hasLinked);
+    final canSubmit = _canSubmitWith(hasLinked);
 
     final ctaLabel = _isNew
         ? (_tipe == DebtType.hutang ? 'Add Debt' : 'Add Receivable')
@@ -289,29 +328,11 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
                 ),
                 const SizedBox(height: 16),
 
-                _MicroLabel(
-                  _hasPartialPayment ? 'REMAINING BALANCE' : 'PRINCIPAL AMOUNT',
-                ),
-                if (_hasPartialPayment && widget.existing != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Original: ${Money.format(widget.existing!.nominalAwal)}',
-                    style: AppTypography.rowMeta.copyWith(
-                      color: palette.inkMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                _SheetTextField(
-                  controller: _amountController,
-                  hint: '0',
-                  prefixText: Money.isIdr ? 'Rp ' : '\$ ',
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
+                // ── Amount section ─────────────────────────────
+                if (amountLocked)
+                  _buildLockedAmount(palette)
+                else
+                  _buildEditableAmount(palette),
                 const SizedBox(height: 16),
 
                 const _MicroLabel('DUE DATE'),
@@ -360,7 +381,6 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
                 ),
                 const SizedBox(height: 16),
 
-                // ── Record to Account Balance (new only) ──────
                 if (_isNew && activeAccounts.isNotEmpty) ...[
                   Container(
                     padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
@@ -444,7 +464,7 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
                   width: double.infinity,
                   height: 52,
                   child: FilledButton(
-                    onPressed: _canSubmit ? _submit : null,
+                    onPressed: canSubmit ? _submit : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: palette.ctaBackground,
                       foregroundColor: palette.ctaForeground,
@@ -465,6 +485,95 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
           ),
         ),
       ),
+    );
+  }
+
+  // ── Amount section builders ─────────────────────────────────────
+
+  Widget _buildEditableAmount(AppPalette palette) {
+    final label = _hasPartialPayment ? 'REMAINING BALANCE' : 'PRINCIPAL AMOUNT';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _MicroLabel(label),
+        if (_hasPartialPayment && widget.existing != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Original: ${Money.format(widget.existing!.nominalAwal)}',
+            style: AppTypography.rowMeta.copyWith(
+              color: palette.inkMuted,
+              fontSize: 12,
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        _SheetTextField(
+          controller: _amountController,
+          hint: '0',
+          prefixText: Money.isIdr ? 'Rp ' : '\$ ',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLockedAmount(AppPalette palette) {
+    final e = widget.existing!;
+    final label = _isFullyPaid ? 'PAID IN FULL' : 'PRINCIPAL AMOUNT';
+    final hint = _isFullyPaid
+        ? 'This debt is settled — amounts are locked.'
+        : 'Amount locked while linked transactions exist. '
+              'Edit amounts via Record Payment, or delete the linked '
+              'transactions first.';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _MicroLabel(label),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: palette.border),
+            color: palette.inputBackground,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  Money.format(e.nominalAwal),
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              Text(
+                'Locked',
+                style: TextStyle(
+                  color: palette.inkMuted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          hint,
+          style: TextStyle(
+            color: palette.inkMuted,
+            fontSize: 11.5,
+            height: 1.4,
+          ),
+        ),
+      ],
     );
   }
 }

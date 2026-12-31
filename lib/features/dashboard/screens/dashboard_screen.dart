@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/models/tx_record.dart';
-import '../../../core/models/debt_record.dart';
 import '../../debts/models/debt_item.dart';
 import '../widgets/upcoming_payment.dart';
 import '../../../core/providers/finance_provider.dart';
@@ -42,7 +41,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
   }
 
-    Future<void> _openAddTransaction() async {
+  Future<void> _openAddTransaction() async {
     final provider = context.read<FinanceProvider>();
     final result = await showAddTransactionSheet(context);
     if (!mounted || result == null) return;
@@ -59,7 +58,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!mounted) return;
     _showMessage('Transaction saved.');
   }
-  
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -181,7 +180,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : 'expense',
     );
   }
-    List<Widget> _buildDueSoonSection(
+
+  List<Widget> _buildDueSoonSection(
     AppPalette palette,
     FinanceProvider provider,
   ) {
@@ -210,9 +210,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         UpcomingPayment(
           partyName: limited[i].pihak,
           amount: limited[i].sisaNominal,
-          dueDate: limited[i].jatuhTempo!,
+          dueLabel: limited[i].dueLabel,
           isOverdue: limited[i].isOverdue,
-          isReceivable: limited[i].tipe == DebtType.piutang,
+          isDueSoon: limited[i].isDueSoon,
           isBalanceVisible: widget.isBalanceVisible,
         ),
         if (i != limited.length - 1)

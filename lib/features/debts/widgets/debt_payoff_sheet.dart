@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:finance_tracker/app/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -108,8 +109,6 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
 
     TransactionRecord? linked;
     if (_recordToBalance && _selectedAccountId != null) {
-      // Section 7.4: paying down a Hutang → Pengeluaran (expense);
-      // receiving payment on a Piutang → Pemasukan (income).
       final isHutang = widget.debt.tipe == DebtType.hutang;
       linked = TransactionRecord(
         id: const Uuid().v4(),
@@ -135,7 +134,13 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
     final palette = context.palette;
     final debt = widget.debt;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final activeAccounts = context.watch<FinanceProvider>().activeAccounts;
+    final provider = context.watch<FinanceProvider>();
+    final activeAccounts = provider.activeAccounts;
+
+    // Payment history — transactions referencing this debt, newest first.
+    final history =
+        provider.transactions.where((t) => t.hutangId == debt.id).toList()
+          ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
 
     final statusColor = debt.isPaid
         ? palette.income
@@ -200,6 +205,22 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
                     fontSize: 32,
                   ),
                 ),
+
+                // ── Payment history ──────────────────────────
+                if (history.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  const _MicroLabel('PAYMENT HISTORY'),
+                  const SizedBox(height: 6),
+                  for (var i = 0; i < history.length; i++) ...[
+                    _HistoryRow(
+                      tx: history[i],
+                      isBalanceVisible: widget.isBalanceVisible,
+                      palette: palette,
+                    ),
+                    if (i != history.length - 1)
+                      Container(height: 1, color: palette.hairline),
+                  ],
+                ],
 
                 if (!debt.isPaid) ...[
                   const SizedBox(height: 20),
@@ -363,6 +384,71 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ── History row ─────────────────────────────────────────────────
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({
+    required this.tx,
+    required this.isBalanceVisible,
+    required this.palette,
+  });
+
+  final TransactionRecord tx;
+  final bool isBalanceVisible;
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final isIncome = tx.tipe == TxType.pemasukan;
+    final amountColor = isIncome ? palette.income : palette.expense;
+    final prefix = isIncome ? '+' : '-';
+
+    final label = tx.catatan.trim().isEmpty
+        ? (isIncome ? 'Inflow' : 'Outflow')
+        : tx.catatan.trim();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.rowTitle.copyWith(
+                    color: palette.ink,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  Dates.short(tx.tanggal),
+                  style: AppTypography.rowMeta.copyWith(
+                    color: palette.inkMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            isBalanceVisible ? '$prefix${Money.format(tx.nominal)}' : '••••••',
+            style: AppTypography.rowAmount.copyWith(
+              color: amountColor,
+              fontSize: 14,
+            ),
+          ),
+        ],
       ),
     );
   }

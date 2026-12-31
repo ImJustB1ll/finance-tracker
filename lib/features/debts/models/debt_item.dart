@@ -46,6 +46,7 @@ extension DebtRecordUI on DebtRecord {
 
     if (diff < 0) return 'Overdue • ${Dates.short(jatuhTempo!)}';
     if (diff == 0) return 'Due today';
+    if (diff == 1) return 'Due in 1 day • ${Dates.short(jatuhTempo!)}';
     return 'Due in $diff days • ${Dates.short(jatuhTempo!)}';
   }
 }
