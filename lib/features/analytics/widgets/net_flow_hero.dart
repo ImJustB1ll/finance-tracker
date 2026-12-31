@@ -25,9 +25,7 @@ class NetFlowHero extends StatelessWidget {
     final netText = isBalanceVisible
         ? '$prefix${Money.format(data.netFlow.abs())}'
         : '••••••••';
-    final deltaSign = data.deltaPercent >= 0 ? '+' : '';
-    final deltaText =
-        '$deltaSign${data.deltaPercent.toStringAsFixed(1)}% vs last period';
+    final deltaText = data.deltaLabel;
 
     return RibbedMeshBackground(
       gradient: AppColors.analyticsHeroGradient,
@@ -46,10 +44,7 @@ class NetFlowHero extends StatelessWidget {
               duration: const Duration(milliseconds: 180),
               layoutBuilder: (currentChild, previousChildren) => Stack(
                 alignment: Alignment.centerLeft,
-                children: [
-                  ...previousChildren,
-                  ?currentChild,
-                ],
+                children: [...previousChildren, ?currentChild],
               ),
               child: Text(
                 netText,

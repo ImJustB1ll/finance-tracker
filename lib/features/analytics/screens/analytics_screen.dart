@@ -1,9 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/models/budget_record.dart';
+import '../../../core/providers/finance_provider.dart';
+import '../models/analytics_aggregator.dart';
 import '../models/analytics_data.dart';
-import '../models/budget_data.dart';
 import '../widgets/balance_trend_card.dart';
+import '../widgets/budget_form_sheet.dart';
 import '../widgets/income_expense_card.dart';
 import '../widgets/insights_card.dart';
 import '../widgets/net_flow_hero.dart';
@@ -27,46 +32,20 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   _AnalyticsView _view = _AnalyticsView.summary;
 
   DateTime _planningMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  late List<BudgetPlanItem> _planItems;
 
-  @override
-  void initState() {
-    super.initState();
-    _planItems = BudgetData.forMonth(_planningMonth);
-  }
+  // ── Helpers ─────────────────────────────────────────────────────
+
+  String _periodeKey(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}-'
+      '${dt.month.toString().padLeft(2, '0')}';
 
   void _changePlanningMonth(int delta) {
-    final next = DateTime(_planningMonth.year, _planningMonth.month + delta);
     setState(() {
-      _planningMonth = next;
-      _planItems = BudgetData.forMonth(next);
+      _planningMonth = DateTime(
+        _planningMonth.year,
+        _planningMonth.month + delta,
+      );
     });
-  }
-
-  void _copyLastMonthPlan() {
-    final previous = DateTime(_planningMonth.year, _planningMonth.month - 1);
-    final previousItems = BudgetData.forMonth(previous);
-
-    if (previousItems.isEmpty) {
-      _showMessage('No previous month plan to copy.');
-      return;
-    }
-
-    final spentByName = {
-      for (final item in _planItems) item.categoryName: item.spent,
-    };
-
-    setState(() {
-      _planItems = previousItems.map((item) {
-        return BudgetPlanItem(
-          categoryName: item.categoryName,
-          planned: item.planned,
-          spent: spentByName[item.categoryName] ?? 0,
-        );
-      }).toList();
-    });
-
-    _showMessage("Copied last month's plan.");
   }
 
   void _showMessage(String message) {
@@ -77,10 +56,95 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       );
   }
 
+  Future<void> _openBudgetForm({
+    BudgetProgress? existing,
+    String? periode,
+  }) async {
+    final targetPeriode = periode ?? existing?.budget.periode;
+    if (targetPeriode == null) return;
+
+    final result = await showBudgetFormSheet(
+      context,
+      existing: existing,
+      periode: targetPeriode,
+    );
+    if (!mounted || result == null) return;
+
+    final provider = context.read<FinanceProvider>();
+
+    if (result.removeRequested && existing != null) {
+      await provider.deleteBudget(existing.budget.id);
+      if (mounted) _showMessage('Budget removed.');
+      return;
+    }
+
+    final budget = result.budget;
+    if (budget == null) return;
+
+    await provider.saveBudget(budget);
+    if (mounted) {
+      _showMessage(result.isNew ? 'Budget added.' : 'Budget updated.');
+    }
+  }
+
+  Future<void> _copyLastMonthPlan() async {
+    final provider = context.read<FinanceProvider>();
+    final targetPeriode = _periodeKey(_planningMonth);
+    final previousMonth = DateTime(
+      _planningMonth.year,
+      _planningMonth.month - 1,
+    );
+    final previousPeriode = _periodeKey(previousMonth);
+
+    final previousBudgets = provider.budgets
+        .where((b) => b.periode == previousPeriode)
+        .toList(growable: false);
+
+    final targetBudgetedIds = provider.budgets
+        .where((b) => b.periode == targetPeriode)
+        .map((b) => b.kategoriId)
+        .toSet();
+
+    final activeCategoryIds = provider.categories
+        .where((c) => c.isActive)
+        .map((c) => c.id)
+        .toSet();
+
+    final toCopy = AnalyticsAggregator.filterCopyableBudgets(
+      previousBudgets: previousBudgets,
+      targetBudgetedCategoryIds: targetBudgetedIds,
+      activeCategoryIds: activeCategoryIds,
+    );
+
+    if (toCopy.isEmpty) {
+      _showMessage(
+        'Nothing to copy — categories are already budgeted or archived.',
+      );
+      return;
+    }
+
+    for (final b in toCopy) {
+      final newBudget = BudgetRecord(
+        id: const Uuid().v4(),
+        periode: targetPeriode,
+        kategoriId: b.kategoriId,
+        nominalRencana: b.nominalRencana,
+        catatan: b.catatan,
+        updatedAt: DateTime.now(),
+      );
+      await provider.saveBudget(newBudget);
+    }
+
+    if (!mounted) return;
+    _showMessage('Copied ${toCopy.length} budget(s).');
+  }
+
+  // ── Build ───────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final data = AnalyticsData.forPeriod(_period);
+    final provider = context.watch<FinanceProvider>();
 
     return ColoredBox(
       color: palette.canvas,
@@ -106,43 +170,110 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             ),
             const SizedBox(height: 16),
 
-            if (_view == _AnalyticsView.summary) ...[
-              PeriodSelector(
-                selected: _period,
-                onChanged: (p) => setState(() => _period = p),
-              ),
-              const SizedBox(height: 20),
-              NetFlowHero(
-                data: data,
-                isBalanceVisible: widget.isBalanceVisible,
-              ),
-              const SizedBox(height: 12),
-              BalanceTrendCard(
-                data: data,
-                isBalanceVisible: widget.isBalanceVisible,
-              ),
-              const SizedBox(height: 12),
-              IncomeExpenseCard(data: data),
-              const SizedBox(height: 12),
-              SpendingBreakdownCard(isBalanceVisible: widget.isBalanceVisible),
-              const SizedBox(height: 12),
-              const InsightsCard(),
-            ] else ...[
-              PlanningView(
-                month: _planningMonth,
-                items: _planItems,
-                isBalanceVisible: widget.isBalanceVisible,
-                onPreviousMonth: () => _changePlanningMonth(-1),
-                onNextMonth: () => _changePlanningMonth(1),
-                onCopyLastMonth: _copyLastMonthPlan,
-              ),
-            ],
+            if (_view == _AnalyticsView.summary)
+              ..._buildSummary(provider)
+            else
+              ..._buildPlanning(provider),
           ],
         ),
       ),
     );
   }
+
+  List<Widget> _buildSummary(FinanceProvider provider) {
+    final snapshot = AnalyticsAggregator.compute(
+      period: _period,
+      transactions: provider.transactions,
+      accounts: provider.accounts,
+      categories: provider.categories,
+    );
+
+    return [
+      PeriodSelector(
+        selected: _period,
+        onChanged: (p) => setState(() => _period = p),
+      ),
+      const SizedBox(height: 20),
+      NetFlowHero(
+        data: snapshot.periodData,
+        isBalanceVisible: widget.isBalanceVisible,
+      ),
+      const SizedBox(height: 12),
+      BalanceTrendCard(
+        data: snapshot.periodData,
+        isBalanceVisible: widget.isBalanceVisible,
+      ),
+      const SizedBox(height: 12),
+      IncomeExpenseCard(data: snapshot.periodData),
+      const SizedBox(height: 12),
+      SpendingBreakdownCard(
+        isBalanceVisible: widget.isBalanceVisible,
+        slices: snapshot.spendingBreakdown,
+        caption: snapshot.breakdownCaption,
+      ),
+      const SizedBox(height: 12),
+      const InsightsCard(),
+    ];
+  }
+
+  List<Widget> _buildPlanning(FinanceProvider provider) {
+    final targetPeriode = _periodeKey(_planningMonth);
+    final previousMonth = DateTime(
+      _planningMonth.year,
+      _planningMonth.month - 1,
+    );
+    final previousPeriode = _periodeKey(previousMonth);
+
+    final items =
+        provider.budgetProgress(_planningMonth.year, _planningMonth.month)
+          ..sort((a, b) {
+            final an = a.category?.nama ?? '';
+            final bn = b.category?.nama ?? '';
+            return an.compareTo(bn);
+          });
+
+    final targetBudgetedIds = provider.budgets
+        .where((b) => b.periode == targetPeriode)
+        .map((b) => b.kategoriId)
+        .toSet();
+
+    final activeCategoryIds = provider.categories
+        .where((c) => c.isActive)
+        .map((c) => c.id)
+        .toSet();
+
+    final canAddBudget = provider.activeExpenseCategories.any(
+      (c) => !targetBudgetedIds.contains(c.id),
+    );
+
+    final previousBudgets = provider.budgets
+        .where((b) => b.periode == previousPeriode)
+        .toList(growable: false);
+
+    final canCopyLastMonth = AnalyticsAggregator.filterCopyableBudgets(
+      previousBudgets: previousBudgets,
+      targetBudgetedCategoryIds: targetBudgetedIds,
+      activeCategoryIds: activeCategoryIds,
+    ).isNotEmpty;
+
+    return [
+      PlanningView(
+        month: _planningMonth,
+        items: items,
+        isBalanceVisible: widget.isBalanceVisible,
+        onPreviousMonth: () => _changePlanningMonth(-1),
+        onNextMonth: () => _changePlanningMonth(1),
+        onCopyLastMonth: _copyLastMonthPlan,
+        onAddBudget: () => _openBudgetForm(periode: targetPeriode),
+        onTapItem: (progress) => _openBudgetForm(existing: progress),
+        canAddBudget: canAddBudget,
+        canCopyLastMonth: canCopyLastMonth,
+      ),
+    ];
+  }
 }
+
+// ── Local widgets ────────────────────────────────────────────────
 
 class _ViewToggle extends StatelessWidget {
   const _ViewToggle({required this.view, required this.onChanged});

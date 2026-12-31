@@ -1,22 +1,29 @@
+import 'package:finance_tracker/app/theme/app_colors.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/formatters.dart';
-import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
 import '../models/analytics_data.dart';
 
-/// Donut + ranked legend. Palette is deliberately muted and avoids
-/// green/red so it never collides with income/expense semantics.
+/// Donut + ranked legend. Data comes from [AnalyticsAggregator].
+/// Palette is deliberately muted and avoids green/red so it never
+/// collides with income/expense semantics.
 class SpendingBreakdownCard extends StatelessWidget {
-  const SpendingBreakdownCard({super.key, required this.isBalanceVisible});
+  const SpendingBreakdownCard({
+    super.key,
+    required this.isBalanceVisible,
+    required this.slices,
+    required this.caption,
+  });
 
   final bool isBalanceVisible;
+  final List<CategorySlice> slices;
+  final String caption;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final slices = AnalyticsData.thisMonthBreakdown;
     final total = slices.fold<double>(0, (sum, s) => sum + s.amount);
 
     return Container(
@@ -41,7 +48,7 @@ class SpendingBreakdownCard extends StatelessWidget {
                 ),
               ),
               Text(
-                'This month',
+                caption,
                 style: AppTypography.rowMeta.copyWith(
                   color: palette.inkMuted,
                   fontSize: 12,
@@ -49,60 +56,73 @@ class SpendingBreakdownCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 190,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                PieChart(
-                  PieChartData(
-                    sectionsSpace: 2,
-                    centerSpaceRadius: 62,
-                    startDegreeOffset: -90,
-                    sections: [
-                      for (final slice in slices)
-                        PieChartSectionData(
-                          value: slice.amount,
-                          color: slice.color,
-                          radius: 22,
-                          showTitle: false,
+          if (slices.isEmpty) ...[
+            const SizedBox(height: 24),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Text(
+                  'No spending in this period',
+                  style: TextStyle(color: palette.inkMuted, fontSize: 13),
+                ),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 190,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  PieChart(
+                    PieChartData(
+                      sectionsSpace: 2,
+                      centerSpaceRadius: 62,
+                      startDegreeOffset: -90,
+                      sections: [
+                        for (final slice in slices)
+                          PieChartSectionData(
+                            value: slice.amount,
+                            color: slice.color,
+                            radius: 22,
+                            showTitle: false,
+                          ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Total spent',
+                        style: TextStyle(
+                          color: palette.inkMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
                         ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isBalanceVisible ? Money.formatWhole(total) : '••••',
+                        style: AppTypography.cardValue.copyWith(
+                          color: palette.ink,
+                          fontSize: 22,
+                        ),
+                      ),
                     ],
                   ),
-                ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Total spent',
-                      style: TextStyle(
-                        color: palette.inkMuted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isBalanceVisible ? Money.formatWhole(total) : '••••',
-                      style: AppTypography.cardValue.copyWith(
-                        color: palette.ink,
-                        fontSize: 22,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          for (final slice in slices)
-            _LegendRow(
-              slice: slice,
-              percentage: total > 0 ? slice.amount / total * 100 : 0,
-              isBalanceVisible: isBalanceVisible,
-              palette: palette,
-            ),
+            const SizedBox(height: 16),
+            for (final slice in slices)
+              _LegendRow(
+                slice: slice,
+                percentage: total > 0 ? slice.amount / total * 100 : 0,
+                isBalanceVisible: isBalanceVisible,
+                palette: palette,
+              ),
+          ],
         ],
       ),
     );

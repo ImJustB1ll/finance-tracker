@@ -133,6 +133,9 @@ class FinanceProvider extends ChangeNotifier {
   List<TransactionRecord> get transactions =>
       UnmodifiableListView(_transactions);
   List<CategoryRecord> get categories => UnmodifiableListView(_categories);
+  List<CategoryRecord> get activeExpenseCategories => _categories
+      .where((c) => c.isActive && c.tipe == CategoryType.pengeluaran)
+      .toList(growable: false);
   List<DebtRecord> get debts => UnmodifiableListView(_debts);
   List<BudgetRecord> get budgets => UnmodifiableListView(_budgets);
   List<SavingsMetaRecord> get savingsMeta => UnmodifiableListView(_savingsMeta);
