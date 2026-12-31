@@ -1,25 +1,37 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/models/debt_record.dart';
+import '../../../core/models/tx_record.dart';
+import '../../../core/providers/finance_provider.dart';
 import '../models/debt_item.dart';
 
+/// Result returned by [showDebtFormSheet].
+///
+/// [debt] is always set on success — the caller persists it via
+/// `provider.saveDebt`.
+///
+/// [linkedTransaction] is set when the user left the "Record to Account
+/// Balance" toggle ON. The caller persists it via
+/// `provider.saveTransaction`.
 class DebtFormResult {
   const DebtFormResult({
-    required this.item,
-    required this.recordToBalance,
-    required this.isNew,
+    required this.debt,
+    this.linkedTransaction,
+    this.isNew = false,
   });
 
-  final DebtItem item;
-  final bool recordToBalance;
+  final DebtRecord debt;
+  final TransactionRecord? linkedTransaction;
   final bool isNew;
 }
 
 Future<DebtFormResult?> showDebtFormSheet(
   BuildContext context, {
-  DebtItem? existing,
+  DebtRecord? existing,
 }) {
   return showModalBottomSheet<DebtFormResult>(
     context: context,
@@ -32,8 +44,7 @@ Future<DebtFormResult?> showDebtFormSheet(
 
 class _DebtFormSheet extends StatefulWidget {
   const _DebtFormSheet({this.existing});
-
-  final DebtItem? existing;
+  final DebtRecord? existing;
 
   @override
   State<_DebtFormSheet> createState() => _DebtFormSheetState();
@@ -44,9 +55,11 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
 
-  late DebtType _type;
+  late DebtType _tipe;
   DateTime? _dueDate;
+
   bool _recordToBalance = true;
+  String? _selectedAccountId;
 
   bool get _isNew => widget.existing == null;
 
@@ -60,17 +73,27 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
   void initState() {
     super.initState();
     final e = widget.existing;
-    _partyController = TextEditingController(text: e?.partyName ?? '');
+    _partyController = TextEditingController(text: e?.pihak ?? '');
     _amountController = TextEditingController(
       text: e == null
           ? ''
           : (e.paidAmount > 0
-              ? _amountString(e.remainingAmount)
-              : _amountString(e.initialAmount)),
+                ? _amountString(e.sisaNominal)
+                : _amountString(e.nominalAwal)),
     );
-    _noteController = TextEditingController(text: e?.note ?? '');
-    _type = e?.type ?? DebtType.hutang;
-    _dueDate = e?.dueDate;
+    _noteController = TextEditingController(text: e?.catatan ?? '');
+    _tipe = e?.tipe ?? DebtType.hutang;
+    _dueDate = e?.jatuhTempo;
+
+    // Default the linked-account selector to the first active account.
+    final accounts = context.read<FinanceProvider>().activeAccounts;
+    if (accounts.isNotEmpty) {
+      _selectedAccountId = accounts.first.id;
+      _recordToBalance = true;
+    } else {
+      _selectedAccountId = null;
+      _recordToBalance = false;
+    }
   }
 
   @override
@@ -81,18 +104,19 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
     super.dispose();
   }
 
-  String _amountString(double value) {
-    return Money.isIdr
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(2);
-  }
+  String _amountString(double value) =>
+      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
 
   double? get _parsedAmount =>
       double.tryParse(_amountController.text.trim().replaceAll(',', ''));
 
-  bool get _canSubmit =>
-      _partyController.text.trim().isNotEmpty &&
-      (_parsedAmount ?? 0) > 0;
+  bool get _canSubmit {
+    if (_partyController.text.trim().isEmpty) return false;
+    final amount = _parsedAmount;
+    if (amount == null || amount <= 0) return false;
+    if (_isNew && _recordToBalance && _selectedAccountId == null) return false;
+    return true;
+  }
 
   bool _isOffsetDays(int days) {
     if (_dueDate == null) return false;
@@ -100,7 +124,9 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
     final current = DateTime(today.year, today.month, today.day);
     final target = current.add(Duration(days: days));
     final d = _dueDate!;
-    return d.year == target.year && d.month == target.month && d.day == target.day;
+    return d.year == target.year &&
+        d.month == target.month &&
+        d.day == target.day;
   }
 
   bool get _isCustomDue {
@@ -124,7 +150,9 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
       lastDate: DateTime(now.year + 5),
     );
     if (picked != null) {
-      setState(() => _dueDate = DateTime(picked.year, picked.month, picked.day));
+      setState(
+        () => _dueDate = DateTime(picked.year, picked.month, picked.day),
+      );
     }
   }
 
@@ -137,60 +165,72 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
     final now = DateTime.now();
 
     if (_isNew) {
+      final debtId = const Uuid().v4();
       final today = DateTime(now.year, now.month, now.day);
-      final item = DebtItem(
-        id: const Uuid().v4(),
-        type: _type,
-        partyName: party,
-        initialAmount: amount,
-        remainingAmount: amount,
-        startDate: today,
-        dueDate: _dueDate,
+      final debt = DebtRecord(
+        id: debtId,
+        tipe: _tipe,
+        pihak: party,
+        nominalAwal: amount,
+        sisaNominal: amount,
+        tanggalMulai: today,
+        jatuhTempo: _dueDate,
         status: DebtStatus.belumLunas,
-        note: note,
+        catatan: note,
         updatedAt: now,
       );
-      Navigator.of(context).pop(
-        DebtFormResult(
-          item: item,
-          recordToBalance: _recordToBalance,
-          isNew: true,
-        ),
-      );
+
+      TransactionRecord? linked;
+      if (_recordToBalance && _selectedAccountId != null) {
+        // Section 7.4: taking a loan → Pemasukan (income);
+        // lending money → Pengeluaran (expense).
+        final isHutang = _tipe == DebtType.hutang;
+        linked = TransactionRecord(
+          id: const Uuid().v4(),
+          tanggal: now,
+          tipe: isHutang ? TxType.pemasukan : TxType.pengeluaran,
+          akunAsalId: isHutang ? null : _selectedAccountId,
+          akunTujuanId: isHutang ? _selectedAccountId : null,
+          nominal: amount,
+          catatan: isHutang ? 'Loan from $party' : 'Loan to $party',
+          updatedAt: now,
+          hutangId: debtId,
+        );
+      }
+
+      Navigator.of(
+        context,
+      ).pop(DebtFormResult(debt: debt, linkedTransaction: linked, isNew: true));
       return;
     }
 
     final existing = widget.existing!;
-    final nextInitial = _hasPartialPayment ? existing.initialAmount : amount;
-    final nextRemaining = _hasPartialPayment ? amount : amount;
+    final nextInitial = _hasPartialPayment ? existing.nominalAwal : amount;
+    final nextRemaining = amount;
 
     final updated = existing.copyWith(
-      type: _type,
-      partyName: party,
-      initialAmount: nextInitial,
-      remainingAmount: nextRemaining,
-      dueDate: _dueDate,
-      clearDueDate: _dueDate == null,
-      note: note,
+      tipe: _tipe,
+      pihak: party,
+      nominalAwal: nextInitial,
+      sisaNominal: nextRemaining,
+      jatuhTempo: _dueDate,
+      clearJatuhTempo: _dueDate == null,
+      catatan: note,
       status: nextRemaining <= 0 ? DebtStatus.lunas : DebtStatus.belumLunas,
       updatedAt: now,
     );
 
-    Navigator.of(context).pop(
-      DebtFormResult(
-        item: updated,
-        recordToBalance: false,
-        isNew: false,
-      ),
-    );
+    Navigator.of(context).pop(DebtFormResult(debt: updated));
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final activeAccounts = context.watch<FinanceProvider>().activeAccounts;
+
     final ctaLabel = _isNew
-        ? (_type == DebtType.hutang ? 'Add Debt' : 'Add Receivable')
+        ? (_tipe == DebtType.hutang ? 'Add Debt' : 'Add Receivable')
         : 'Save Changes';
 
     return Padding(
@@ -227,13 +267,13 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
                   children: [
                     _PillChip(
                       label: 'Debt',
-                      selected: _type == DebtType.hutang,
-                      onTap: () => setState(() => _type = DebtType.hutang),
+                      selected: _tipe == DebtType.hutang,
+                      onTap: () => setState(() => _tipe = DebtType.hutang),
                     ),
                     _PillChip(
                       label: 'Receivable',
-                      selected: _type == DebtType.piutang,
-                      onTap: () => setState(() => _type = DebtType.piutang),
+                      selected: _tipe == DebtType.piutang,
+                      onTap: () => setState(() => _tipe = DebtType.piutang),
                     ),
                   ],
                 ),
@@ -255,7 +295,7 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
                 if (_hasPartialPayment && widget.existing != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    'Original: ${Money.format(widget.existing!.initialAmount)}',
+                    'Original: ${Money.format(widget.existing!.nominalAwal)}',
                     style: AppTypography.rowMeta.copyWith(
                       color: palette.inkMuted,
                       fontSize: 12,
@@ -320,7 +360,8 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
                 ),
                 const SizedBox(height: 16),
 
-                if (_isNew) ...[
+                // ── Record to Account Balance (new only) ──────
+                if (_isNew && activeAccounts.isNotEmpty) ...[
                   Container(
                     padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
                     decoration: BoxDecoration(
@@ -343,9 +384,9 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _type == DebtType.hutang
-                                    ? 'Creates a linked expense transaction.'
-                                    : 'Creates a linked income transaction.',
+                                _tipe == DebtType.hutang
+                                    ? 'Creates a linked income transaction.'
+                                    : 'Creates a linked expense transaction.',
                                 style: TextStyle(
                                   color: palette.inkMuted,
                                   fontSize: 12,
@@ -362,8 +403,42 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  if (_recordToBalance) ...[
+                    const SizedBox(height: 12),
+                    const _MicroLabel('ACCOUNT'),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < activeAccounts.length; i++) ...[
+                            _PillChip(
+                              label: activeAccounts[i].nama,
+                              selected:
+                                  _selectedAccountId == activeAccounts[i].id,
+                              onTap: () => setState(
+                                () => _selectedAccountId = activeAccounts[i].id,
+                              ),
+                            ),
+                            if (i != activeAccounts.length - 1)
+                              const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ] else if (_isNew && activeAccounts.isEmpty) ...[
+                  Text(
+                    'Create an account in Settings to record this against '
+                    'a balance.',
+                    style: TextStyle(
+                      color: palette.inkMuted,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
                 ],
+                const SizedBox(height: 20),
 
                 SizedBox(
                   width: double.infinity,
@@ -394,15 +469,15 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
   }
 }
 
+// ── Local helpers ────────────────────────────────────────────────
+
 class _CloseButton extends StatelessWidget {
   const _CloseButton({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return SizedBox(
       width: 44,
       height: 44,
@@ -431,7 +506,6 @@ class _CloseButton extends StatelessWidget {
 
 class _MicroLabel extends StatelessWidget {
   const _MicroLabel(this.text);
-
   final String text;
 
   @override
@@ -457,7 +531,6 @@ class _PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: selected ? palette.ctaBackground : Colors.transparent,
       shape: StadiumBorder(
@@ -508,7 +581,6 @@ class _SheetTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: palette.border, width: 1),

@@ -1,8 +1,11 @@
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/models/debt_record.dart';
+import '../../../core/providers/finance_provider.dart';
 import '../models/debt_item.dart';
 import '../widgets/debt_form_sheet.dart';
 import '../widgets/debt_list_row.dart';
@@ -26,15 +29,8 @@ extension on _DebtFilter {
 }
 
 class DebtsScreen extends StatefulWidget {
-  const DebtsScreen({
-    super.key,
-    required this.debts,
-    required this.onDebtsChanged,
-    required this.isBalanceVisible,
-  });
+  const DebtsScreen({super.key, required this.isBalanceVisible});
 
-  final List<DebtItem> debts;
-  final ValueChanged<List<DebtItem>> onDebtsChanged;
   final bool isBalanceVisible;
 
   @override
@@ -44,23 +40,15 @@ class DebtsScreen extends StatefulWidget {
 class _DebtsScreenState extends State<DebtsScreen> {
   _DebtFilter _filter = _DebtFilter.active;
 
-  double get _totalActiveDebt => widget.debts
-      .where((d) => d.type == DebtType.hutang && !d.isPaid)
-      .fold(0, (sum, d) => sum + d.remainingAmount);
-
-  double get _totalActiveReceivables => widget.debts
-      .where((d) => d.type == DebtType.piutang && !d.isPaid)
-      .fold(0, (sum, d) => sum + d.remainingAmount);
-
-  List<DebtItem> get _filtered {
-    final list = widget.debts.where((d) {
+  List<DebtRecord> _filtered(List<DebtRecord> all) {
+    final list = all.where((d) {
       switch (_filter) {
         case _DebtFilter.active:
           return !d.isPaid;
         case _DebtFilter.debts:
-          return d.type == DebtType.hutang && !d.isPaid;
+          return d.tipe == DebtType.hutang && !d.isPaid;
         case _DebtFilter.receivables:
-          return d.type == DebtType.piutang && !d.isPaid;
+          return d.tipe == DebtType.piutang && !d.isPaid;
         case _DebtFilter.paid:
           return d.isPaid;
       }
@@ -70,10 +58,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
       list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     } else {
       list.sort((a, b) {
-        if (a.dueDate == null && b.dueDate == null) return 0;
-        if (a.dueDate == null) return 1;
-        if (b.dueDate == null) return -1;
-        return a.dueDate!.compareTo(b.dueDate!);
+        if (a.jatuhTempo == null && b.jatuhTempo == null) return 0;
+        if (a.jatuhTempo == null) return 1;
+        if (b.jatuhTempo == null) return -1;
+        return a.jatuhTempo!.compareTo(b.jatuhTempo!);
       });
     }
     return list;
@@ -87,23 +75,21 @@ class _DebtsScreenState extends State<DebtsScreen> {
       );
   }
 
-  Future<void> _openForm({DebtItem? existing}) async {
+  Future<void> _openForm({DebtRecord? existing}) async {
     final result = await showDebtFormSheet(context, existing: existing);
     if (!mounted || result == null) return;
 
-    final updated = [...widget.debts];
-    final index = updated.indexWhere((d) => d.id == result.item.id);
-    if (index >= 0) {
-      updated[index] = result.item;
-    } else {
-      updated.insert(0, result.item);
+    final provider = context.read<FinanceProvider>();
+    await provider.saveDebt(result.debt);
+    if (result.linkedTransaction != null) {
+      await provider.saveTransaction(result.linkedTransaction!);
     }
-    widget.onDebtsChanged(updated);
 
-    final typeLabel = result.item.typeLabel;
+    if (!mounted) return;
+    final typeLabel = result.debt.typeLabel;
     if (result.isNew) {
       _showMessage(
-        result.recordToBalance
+        result.linkedTransaction != null
             ? '$typeLabel added · Linked transaction recorded.'
             : '$typeLabel added.',
       );
@@ -112,7 +98,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
     }
   }
 
-  Future<void> _openPayoff(DebtItem debt) async {
+  Future<void> _openPayoff(DebtRecord debt) async {
     final result = await showDebtPayoffSheet(
       context,
       debt: debt,
@@ -128,19 +114,23 @@ class _DebtsScreenState extends State<DebtsScreen> {
     final updatedDebt = result.updatedDebt;
     if (updatedDebt == null) return;
 
-    final updated = [...widget.debts];
-    final index = updated.indexWhere((d) => d.id == updatedDebt.id);
-    if (index >= 0) updated[index] = updatedDebt;
-    widget.onDebtsChanged(updated);
+    final provider = context.read<FinanceProvider>();
+    await provider.saveDebt(updatedDebt);
+    if (result.linkedTransaction != null) {
+      await provider.saveTransaction(result.linkedTransaction!);
+    }
 
-    final linked = result.recordToBalance ? ' Linked transaction added.' : '';
+    if (!mounted) return;
+    final linked = result.linkedTransaction != null
+        ? ' Linked transaction added.'
+        : '';
     if (updatedDebt.isPaid) {
       _showMessage(
-        'Payment recorded · ${updatedDebt.partyName} marked as paid.$linked',
+        'Payment recorded · ${updatedDebt.pihak} marked as paid.$linked',
       );
     } else {
       _showMessage(
-        'Payment recorded · ${Money.format(updatedDebt.remainingAmount)} '
+        'Payment recorded · ${Money.format(updatedDebt.sisaNominal)} '
         'remaining.$linked',
       );
     }
@@ -149,7 +139,18 @@ class _DebtsScreenState extends State<DebtsScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final items = _filtered;
+    final provider = context.watch<FinanceProvider>();
+    final debts = provider.debts;
+
+    final totalActiveDebt = debts
+        .where((d) => d.tipe == DebtType.hutang && !d.isPaid)
+        .fold<double>(0, (sum, d) => sum + d.sisaNominal);
+
+    final totalActiveReceivables = debts
+        .where((d) => d.tipe == DebtType.piutang && !d.isPaid)
+        .fold<double>(0, (sum, d) => sum + d.sisaNominal);
+
+    final items = _filtered(debts);
 
     return ColoredBox(
       color: palette.canvas,
@@ -177,13 +178,12 @@ class _DebtsScreenState extends State<DebtsScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Unboxed summary metrics.
             Row(
               children: [
                 Expanded(
                   child: _SummaryMetric(
                     label: 'You owe',
-                    amount: _totalActiveDebt,
+                    amount: totalActiveDebt,
                     isBalanceVisible: widget.isBalanceVisible,
                   ),
                 ),
@@ -191,7 +191,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                 Expanded(
                   child: _SummaryMetric(
                     label: 'Owed to you',
-                    amount: _totalActiveReceivables,
+                    amount: totalActiveReceivables,
                     isBalanceVisible: widget.isBalanceVisible,
                   ),
                 ),
@@ -199,7 +199,6 @@ class _DebtsScreenState extends State<DebtsScreen> {
             ),
             const SizedBox(height: 22),
 
-            // Filter pills.
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -267,15 +266,15 @@ class _DebtsScreenState extends State<DebtsScreen> {
   }
 }
 
+// ── Local helpers ────────────────────────────────────────────────
+
 class _NewButton extends StatelessWidget {
   const _NewButton({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: palette.ctaBackground,
       shape: const StadiumBorder(),
@@ -320,7 +319,6 @@ class _SummaryMetric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -359,7 +357,6 @@ class _FilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: selected ? palette.ctaBackground : Colors.transparent,
       shape: StadiumBorder(

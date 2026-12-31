@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../models/account_record.dart';
 import '../models/budget_record.dart';
@@ -123,6 +124,9 @@ class FinanceProvider extends ChangeNotifier {
   Timer? _reloadTimer;
   Timer? _flushTimer;
 
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+  bool _isOnline = true;
+
   // ── Public list getters (unmodifiable) ─────────────────────────
 
   List<AccountRecord> get accounts => UnmodifiableListView(_accounts);
@@ -150,30 +154,31 @@ class FinanceProvider extends ChangeNotifier {
 
   // ── Lifecycle ───────────────────────────────────────────────────
 
-    /// Loads local Hive state and reads the stored spreadsheet ID.
+  /// Loads local Hive state and reads the stored spreadsheet ID.
   /// Does **not** trigger a sync — [StartupGate] calls [syncNow] only
   /// after auth is confirmed (see `lib/app/startup_gate.dart`). This
   /// avoids a boot-time sync failing with `not_signed_in` when auth
   /// hasn't initialized yet.
-  Future<void> bootstrap() async {
+    Future<void> bootstrap() async {
     if (_bootstrapped) return;
 
     _reloadAll();
     _subscribeToBoxes();
+    await _initConnectivity();
     _spreadsheetId = await _config.getSpreadsheetId();
     _bootstrapped = true;
     _safeNotify();
   }
 
-  @override
+    @override
   void dispose() {
     _disposed = true;
     _reloadTimer?.cancel();
     _flushTimer?.cancel();
+    _connectivitySub?.cancel();
     _cancelSubscriptions();
     super.dispose();
   }
-
   // ── Computed · Balances ─────────────────────────────────────────
 
   /// Per-account computed balance (`saldo_awal + inflows − outflows`).
@@ -240,6 +245,7 @@ class FinanceProvider extends ChangeNotifier {
     for (final meta in _savingsMeta) {
       final account = _findAccount(meta.akunId);
       if (account == null) continue;
+      if (!account.isActive) continue;
       result.add(
         SavingsAccountView(
           account: account,
@@ -248,7 +254,6 @@ class FinanceProvider extends ChangeNotifier {
         ),
       );
     }
-    // Sort: largest balance first, matching the wallet stack front card.
     result.sort((a, b) => b.balance.compareTo(a.balance));
     return result;
   }
@@ -424,7 +429,7 @@ class FinanceProvider extends ChangeNotifier {
   // ── Sync actions ────────────────────────────────────────────────
 
   /// Manual "Sync Now" — flush pending then pull server state.
-  Future<void> syncNow() async {
+    Future<void> syncNow() async {
     final id = _spreadsheetId;
     if (id == null || _isSyncing) return;
 
@@ -433,6 +438,8 @@ class FinanceProvider extends ChangeNotifier {
     _safeNotify();
 
     try {
+      // Reset any failed queue items so this manual sync also retries them.
+      await _repo.retryFailed();
       await _repo.syncNow(spreadsheetId: id);
       _lastSyncAt = DateTime.now();
     } catch (e) {
@@ -462,7 +469,7 @@ class FinanceProvider extends ChangeNotifier {
   /// Disconnect flow — clears the stored spreadsheet ID, wipes Hive, and
   /// resets in-memory state. The caller is responsible for signing out
   /// via [AuthService.disconnect] if desired.
-    Future<void> disconnect() async {
+  Future<void> disconnect() async {
     // Cancel pending timers BEFORE wiping — a box-watch reload timer
     // scheduled just before this call would otherwise fire mid-wipe and
     // try to read a closed box.
@@ -565,6 +572,34 @@ class FinanceProvider extends ChangeNotifier {
     );
   }
 
+    // ── Connectivity ──────────────────────────────────────────────
+
+  Future<void> _initConnectivity() async {
+    try {
+      final c = Connectivity();
+      final initial = await c.checkConnectivity();
+      _isOnline = _onlineFromResult(initial);
+      _connectivitySub = c.onConnectivityChanged.listen(_onConnectivityChanged);
+    } catch (_) {
+      // connectivity_plus unavailable — assume online, skip subscription.
+      _isOnline = true;
+    }
+  }
+
+  void _onConnectivityChanged(List<ConnectivityResult> results) {
+    final nowOnline = _onlineFromResult(results);
+    if (nowOnline && !_isOnline) {
+      // Transition offline → online: flush any pending mutations.
+      _scheduleFlush();
+    }
+    _isOnline = nowOnline;
+  }
+
+  bool _onlineFromResult(List<ConnectivityResult> results) {
+    if (results.isEmpty) return false;
+    return results.any((r) => r != ConnectivityResult.none);
+  }
+
   void _cancelSubscriptions() {
     for (final sub in _boxSubs) {
       sub.cancel();
@@ -575,7 +610,7 @@ class FinanceProvider extends ChangeNotifier {
   /// Coalesced reload — multiple box events within 16ms collapse to a
   /// single reload + notify. Prevents a flood of rebuilds during
   /// `replaceAll` (which fires one event per put) or `wipeAll`.
-    void _scheduleReload() {
+  void _scheduleReload() {
     _reloadTimer?.cancel();
     _reloadTimer = Timer(_reloadDebounce, () {
       // Guard against a timer firing after dispose() — boxes may be closed.
@@ -587,7 +622,7 @@ class FinanceProvider extends ChangeNotifier {
 
   // ── Debounced flush ─────────────────────────────────────────────
 
-    void _scheduleFlush() {
+  void _scheduleFlush() {
     // Reload the queue synchronously so UI reads (pendingCount, failedCount)
     // are correct immediately after a mutation — don't wait for the box-watch
     // debounce timer.

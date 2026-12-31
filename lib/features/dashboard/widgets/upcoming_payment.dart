@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/formatters.dart';
@@ -13,6 +12,7 @@ class UpcomingPayment extends StatelessWidget {
     required this.dueDate,
     required this.isOverdue,
     required this.isReceivable,
+    required this.isBalanceVisible,
   });
 
   final String partyName;
@@ -20,11 +20,12 @@ class UpcomingPayment extends StatelessWidget {
   final DateTime dueDate;
   final bool isOverdue;
   final bool isReceivable;
+  final bool isBalanceVisible;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final dateLabel = DateFormat('MMM d', 'en_US').format(dueDate);
+    final dateLabel = Dates.short(dueDate);
 
     final statusLabel = isOverdue
         ? 'Overdue'
@@ -62,7 +63,7 @@ class UpcomingPayment extends StatelessWidget {
           ),
           const SizedBox(width: 16),
           Text(
-            Money.format(amount),
+            isBalanceVisible ? Money.format(amount) : '••••••',
             style: AppTypography.rowAmount.copyWith(
               color: isOverdue ? palette.expense : palette.ink,
             ),

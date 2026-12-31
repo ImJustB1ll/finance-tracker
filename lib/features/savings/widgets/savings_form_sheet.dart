@@ -3,70 +3,89 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
-import '../models/savings_account.dart';
+import '../../../core/models/account_record.dart';
+import '../../../core/models/savings_meta_record.dart';
 
+/// Result of [showSavingsFormSheet] — always returns BOTH records so
+/// the caller persists via `provider.saveAccount(...)` and
+/// `provider.saveSavingsMeta(...)`. On edit, `account.id` and
+/// `meta.id` are preserved (only fields change).
 class SavingsFormResult {
-  const SavingsFormResult({required this.item, required this.isNew});
+  const SavingsFormResult({
+    required this.account,
+    required this.meta,
+    this.isNew = false,
+  });
 
-  final SavingsAccount item;
+  final AccountRecord account;
+  final SavingsMetaRecord meta;
   final bool isNew;
 }
 
 Future<SavingsFormResult?> showSavingsFormSheet(
   BuildContext context, {
-  SavingsAccount? existing,
+  AccountRecord? existingAccount,
+  SavingsMetaRecord? existingMeta,
 }) {
   return showModalBottomSheet<SavingsFormResult>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.35),
-    builder: (_) => _SavingsFormSheet(existing: existing),
+    builder: (_) => _SavingsFormSheet(
+      existingAccount: existingAccount,
+      existingMeta: existingMeta,
+    ),
   );
 }
 
 class _SavingsFormSheet extends StatefulWidget {
-  const _SavingsFormSheet({this.existing});
+  const _SavingsFormSheet({this.existingAccount, this.existingMeta});
 
-  final SavingsAccount? existing;
+  final AccountRecord? existingAccount;
+  final SavingsMetaRecord? existingMeta;
 
   @override
   State<_SavingsFormSheet> createState() => _SavingsFormSheetState();
 }
 
 class _SavingsFormSheetState extends State<_SavingsFormSheet> {
-  static const List<Color> _colors = [
-    Color(0xFF2F3E9E),
-    Color(0xFF0E7490),
-    Color(0xFF6D28D9),
-    Color(0xFF475569),
-    Color(0xFFB45309),
+  static const List<String> _hexColors = [
+    '#5B6CFF', // catIndigo
+    '#9E77ED', // catPurple
+    '#2ED3B7', // catTeal
+    '#FDB022', // catAmber
+    '#F670C7', // catPink
+    '#98A2B3', // catGray
   ];
 
   late final TextEditingController _nameController;
   late final TextEditingController _balanceController;
   late final TextEditingController _targetController;
   late final TextEditingController _noteController;
+  late AccountType _type;
+  late String _hexColor;
 
-  late SavingsPlatformType _platformType;
-  late Color _color;
-
-  bool get _isNew => widget.existing == null;
+  bool get _isNew => widget.existingAccount == null;
 
   @override
   void initState() {
     super.initState();
-    final e = widget.existing;
-    _nameController = TextEditingController(text: e?.name ?? '');
+    final acc = widget.existingAccount;
+    final meta = widget.existingMeta;
+
+    _nameController = TextEditingController(text: acc?.nama ?? '');
     _balanceController = TextEditingController(
-      text: e == null ? '' : _amountString(e.balance),
+      text: acc == null ? '' : _amountString(acc.saldoAwal),
     );
     _targetController = TextEditingController(
-      text: (e == null || !e.hasTarget) ? '' : _amountString(e.targetAmount!),
+      text: (meta == null || !meta.hasTarget)
+          ? ''
+          : _amountString(meta.nominalTarget!),
     );
-    _noteController = TextEditingController(text: e?.note ?? '');
-    _platformType = e?.platformType ?? SavingsPlatformType.bank;
-    _color = e?.color ?? _colors.first;
+    _noteController = TextEditingController(text: meta?.catatan ?? '');
+    _type = acc?.tipe ?? AccountType.bank;
+    _hexColor = meta?.warnaHex ?? _hexColors.first;
   }
 
   @override
@@ -81,28 +100,20 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
   String _amountString(double value) =>
       Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
 
-  double? _parse(String raw) => double.tryParse(raw.trim().replaceAll(',', ''));
-
-  double? get _parsedBalance {
-    final raw = _balanceController.text.trim();
-    if (raw.isEmpty) return 0;
-    return _parse(raw);
-  }
-
-  double? get _parsedTarget {
-    final raw = _targetController.text.trim();
-    if (raw.isEmpty) return null;
-    return _parse(raw);
+  double? _parseAmount(String raw) {
+    final trimmed = raw.trim().replaceAll(',', '');
+    if (trimmed.isEmpty) return null;
+    return double.tryParse(trimmed);
   }
 
   bool get _canSubmit {
     if (_nameController.text.trim().isEmpty) return false;
-    final b = _parsedBalance;
-    if (b == null || b < 0) return false;
-    final rawTarget = _targetController.text.trim();
-    if (rawTarget.isNotEmpty) {
-      final t = _parsedTarget;
-      if (t == null || t <= 0) return false;
+    final balance = _parseAmount(_balanceController.text) ?? 0;
+    if (balance < 0) return false;
+    final targetRaw = _targetController.text.trim();
+    if (targetRaw.isNotEmpty) {
+      final target = _parseAmount(targetRaw);
+      if (target == null || target <= 0) return false;
     }
     return true;
   }
@@ -110,51 +121,51 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
   void _submit() {
     if (!_canSubmit) return;
 
-    final name = _nameController.text.trim();
-    final balance = _parsedBalance ?? 0;
-    final rawTarget = _targetController.text.trim();
-    final target = rawTarget.isEmpty ? null : _parsedTarget;
+    final nama = _nameController.text.trim();
+    final balance = _parseAmount(_balanceController.text) ?? 0;
+    final targetRaw = _targetController.text.trim();
+    final target = targetRaw.isEmpty ? null : _parseAmount(targetRaw);
     final note = _noteController.text.trim();
     final now = DateTime.now();
 
     if (_isNew) {
-      final item = SavingsAccount(
-        id: const Uuid().v4(),
-        name: name,
-        platformType: _platformType,
-        balance: balance,
-        targetAmount: target,
-        color: _color,
-        note: note,
-        updatedAt: now,
-        activity: balance > 0
-            ? [
-                SavingsActivity(
-                  id: const Uuid().v4(),
-                  amount: balance,
-                  date: now,
-                  note: 'Starting balance',
-                ),
-              ]
-            : const [],
+      final accountId = const Uuid().v4();
+      final account = AccountRecord(
+        id: accountId,
+        nama: nama,
+        tipe: _type,
+        saldoAwal: balance,
       );
-      Navigator.of(context).pop(SavingsFormResult(item: item, isNew: true));
+      final meta = SavingsMetaRecord(
+        id: const Uuid().v4(),
+        akunId: accountId,
+        nominalTarget: target,
+        warnaHex: _hexColor,
+        catatan: note,
+        updatedAt: now,
+      );
+      Navigator.of(context)
+          .pop(SavingsFormResult(account: account, meta: meta, isNew: true));
       return;
     }
 
-    final existing = widget.existing!;
-    final updated = existing.copyWith(
-      name: name,
-      platformType: _platformType,
-      balance: balance,
-      targetAmount: target,
-      clearTarget: target == null,
-      color: _color,
-      note: note,
+    final existingAcc = widget.existingAccount!;
+    final existingMeta = widget.existingMeta!;
+
+    final account = existingAcc.copyWith(
+      nama: nama,
+      tipe: _type,
+      saldoAwal: balance,
+    );
+    final meta = existingMeta.copyWith(
+      nominalTarget: target,
+      clearNominalTarget: target == null,
+      warnaHex: _hexColor,
+      catatan: note,
       updatedAt: now,
     );
 
-    Navigator.of(context).pop(SavingsFormResult(item: updated, isNew: false));
+    Navigator.of(context).pop(SavingsFormResult(account: account, meta: meta));
   }
 
   @override
@@ -180,7 +191,7 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                 _CloseButton(onTap: () => Navigator.of(context).pop()),
                 const SizedBox(height: 18),
                 Text(
-                  _isNew ? 'New Savings Account' : 'Edit Account',
+                  _isNew ? 'New Savings Account' : 'Edit Savings Account',
                   style: TextStyle(
                     color: palette.ink,
                     fontSize: 24,
@@ -190,7 +201,7 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                 ),
                 const SizedBox(height: 18),
 
-                const _MicroLabel('PLATFORM NAME'),
+                const _MicroLabel('ACCOUNT NAME'),
                 const SizedBox(height: 8),
                 _SheetTextField(
                   controller: _nameController,
@@ -208,30 +219,24 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                   children: [
                     _PillChip(
                       label: 'Bank',
-                      selected: _platformType == SavingsPlatformType.bank,
-                      onTap: () => setState(
-                        () => _platformType = SavingsPlatformType.bank,
-                      ),
+                      selected: _type == AccountType.bank,
+                      onTap: () => setState(() => _type = AccountType.bank),
                     ),
                     _PillChip(
                       label: 'E-Wallet',
-                      selected: _platformType == SavingsPlatformType.eWallet,
-                      onTap: () => setState(
-                        () => _platformType = SavingsPlatformType.eWallet,
-                      ),
+                      selected: _type == AccountType.eWallet,
+                      onTap: () => setState(() => _type = AccountType.eWallet),
                     ),
                     _PillChip(
                       label: 'Cash',
-                      selected: _platformType == SavingsPlatformType.cash,
-                      onTap: () => setState(
-                        () => _platformType = SavingsPlatformType.cash,
-                      ),
+                      selected: _type == AccountType.tunai,
+                      onTap: () => setState(() => _type = AccountType.tunai),
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
 
-                const _MicroLabel('CURRENT BALANCE'),
+                const _MicroLabel('OPENING BALANCE'),
                 const SizedBox(height: 8),
                 _SheetTextField(
                   controller: _balanceController,
@@ -263,11 +268,11 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
                   spacing: 4,
                   runSpacing: 4,
                   children: [
-                    for (final color in _colors)
+                    for (final hex in _hexColors)
                       _ColorSwatch(
-                        color: color,
-                        selected: _color == color,
-                        onTap: () => setState(() => _color = color),
+                        hex: hex,
+                        selected: _hexColor == hex,
+                        onTap: () => setState(() => _hexColor = hex),
                       ),
                   ],
                 ),
@@ -311,15 +316,15 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
   }
 }
 
+// ── Local helpers ────────────────────────────────────────────────
+
 class _CloseButton extends StatelessWidget {
   const _CloseButton({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return SizedBox(
       width: 44,
       height: 44,
@@ -348,7 +353,6 @@ class _CloseButton extends StatelessWidget {
 
 class _MicroLabel extends StatelessWidget {
   const _MicroLabel(this.text);
-
   final String text;
 
   @override
@@ -374,7 +378,6 @@ class _PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: selected ? palette.ctaBackground : Colors.transparent,
       shape: StadiumBorder(
@@ -396,7 +399,6 @@ class _PillChip extends StatelessWidget {
               color: selected ? palette.ctaForeground : palette.ink,
               fontSize: 13.5,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),
@@ -407,19 +409,27 @@ class _PillChip extends StatelessWidget {
 
 class _ColorSwatch extends StatelessWidget {
   const _ColorSwatch({
-    required this.color,
+    required this.hex,
     required this.selected,
     required this.onTap,
   });
 
-  final Color color;
+  final String hex;
   final bool selected;
   final VoidCallback onTap;
+
+  Color _parse() {
+    final h = hex.replaceFirst('#', '');
+    if (h.length == 6) {
+      final v = int.tryParse(h, radix: 16);
+      if (v != null) return Color(0xFF000000 | v);
+    }
+    return const Color(0xFF98A2B3);
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return SizedBox(
       width: 44,
       height: 44,
@@ -434,7 +444,7 @@ class _ColorSwatch extends StatelessWidget {
               width: 28,
               height: 28,
               decoration: BoxDecoration(
-                color: color,
+                color: _parse(),
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: selected ? palette.ink : Colors.transparent,
@@ -469,7 +479,6 @@ class _SheetTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: palette.border, width: 1),

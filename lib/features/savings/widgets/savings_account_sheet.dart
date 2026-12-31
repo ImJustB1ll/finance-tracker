@@ -1,25 +1,36 @@
+import 'package:finance_tracker/core/models/account_record.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
-import '../models/savings_account.dart';
+import '../../../core/models/tx_record.dart';
+import '../../../core/providers/finance_provider.dart';
 
 class SavingsAccountSheetResult {
   const SavingsAccountSheetResult({
-    this.updatedAccount,
+    this.addSavingsTransaction,
     this.editRequested = false,
-    this.deleteRequested = false,
+    this.deleteAccountRequested = false,
   });
 
-  final SavingsAccount? updatedAccount;
+  /// Transfer transaction to record savings inflow. Set when the user
+  /// tapped "Add Savings" with a valid source account + amount.
+  final TransactionRecord? addSavingsTransaction;
+
   final bool editRequested;
-  final bool deleteRequested;
+
+  /// True when the user tapped "Remove account" in the confirm dialog.
+  /// The screen should call `provider.deleteAccount(...)` — that
+  /// cascades to savings metadata if the account is unreferenced, or
+  /// archives it if referenced.
+  final bool deleteAccountRequested;
 }
 
 Future<SavingsAccountSheetResult?> showSavingsAccountSheet(
   BuildContext context, {
-  required SavingsAccount account,
+  required SavingsAccountView view,
   required bool isBalanceVisible,
 }) {
   return showModalBottomSheet<SavingsAccountSheetResult>(
@@ -27,20 +38,18 @@ Future<SavingsAccountSheetResult?> showSavingsAccountSheet(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.35),
-    builder: (_) => _SavingsAccountSheet(
-      account: account,
-      isBalanceVisible: isBalanceVisible,
-    ),
+    builder: (_) =>
+        _SavingsAccountSheet(view: view, isBalanceVisible: isBalanceVisible),
   );
 }
 
 class _SavingsAccountSheet extends StatefulWidget {
   const _SavingsAccountSheet({
-    required this.account,
+    required this.view,
     required this.isBalanceVisible,
   });
 
-  final SavingsAccount account;
+  final SavingsAccountView view;
   final bool isBalanceVisible;
 
   @override
@@ -49,6 +58,17 @@ class _SavingsAccountSheet extends StatefulWidget {
 
 class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
   final TextEditingController _amountController = TextEditingController();
+  String? _sourceAccountId;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pre-select the first eligible source account.
+    final sources = _eligibleSources(context.read<FinanceProvider>());
+    if (sources.isNotEmpty) {
+      _sourceAccountId = sources.first.id;
+    }
+  }
 
   @override
   void dispose() {
@@ -56,10 +76,20 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
     super.dispose();
   }
 
+  /// Active accounts excluding this savings account — these can be
+  /// transfer sources for "Add Savings".
+  List<_SourceOption> _eligibleSources(FinanceProvider p) {
+    return p.activeAccounts
+        .where((a) => a.id != widget.view.account.id)
+        .map((a) => _SourceOption(id: a.id, nama: a.nama))
+        .toList();
+  }
+
   double? get _parsedAmount =>
       double.tryParse(_amountController.text.trim().replaceAll(',', ''));
 
-  bool get _canDeposit => (_parsedAmount ?? 0) > 0;
+  bool get _canAddSavings =>
+      _sourceAccountId != null && (_parsedAmount ?? 0) > 0;
 
   String _amountString(double value) =>
       Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
@@ -69,36 +99,36 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
     setState(() {});
   }
 
-  void _deposit() {
-    if (!_canDeposit) return;
+  void _addSavings() {
+    if (!_canAddSavings) return;
 
     final amount = _parsedAmount!;
     final now = DateTime.now();
 
-    final updated = widget.account.copyWith(
-      balance: widget.account.balance + amount,
+    final tx = TransactionRecord(
+      id: const Uuid().v4(),
+      tanggal: now,
+      tipe: TxType.transfer,
+      akunAsalId: _sourceAccountId,
+      akunTujuanId: widget.view.account.id,
+      nominal: amount,
+      catatan: 'Savings deposit',
       updatedAt: now,
-      activity: [
-        SavingsActivity(
-          id: const Uuid().v4(),
-          amount: amount,
-          date: now,
-          note: 'Added savings',
-        ),
-        ...widget.account.activity,
-      ],
     );
 
     Navigator.of(context)
-        .pop(SavingsAccountSheetResult(updatedAccount: updated));
+        .pop(SavingsAccountSheetResult(addSavingsTransaction: tx));
   }
 
   Future<void> _confirmRemove() async {
     final palette = context.palette;
+    final name = widget.view.account.nama;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: palette.sheetBackground,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'Remove account?',
           style: TextStyle(
@@ -108,8 +138,9 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
           ),
         ),
         content: Text(
-          '${widget.account.name} will be removed from Savings.',
-          style: TextStyle(color: palette.inkMuted, fontSize: 14),
+          '$name will be removed from Savings. If this account has '
+          'transactions, it will be archived instead of deleted.',
+          style: TextStyle(color: palette.inkMuted, fontSize: 14, height: 1.4),
         ),
         actions: [
           TextButton(
@@ -118,7 +149,13 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text('Remove', style: TextStyle(color: palette.expense)),
+            child: Text(
+              'Remove',
+              style: TextStyle(
+                color: palette.expense,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),
@@ -126,19 +163,30 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
 
     if (confirmed == true && mounted) {
       Navigator.of(context)
-          .pop(const SavingsAccountSheetResult(deleteRequested: true));
+          .pop(const SavingsAccountSheetResult(deleteAccountRequested: true));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final account = widget.account;
+    final provider = context.watch<FinanceProvider>();
+    final view = widget.view;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    final activity = [...account.activity]
-      ..sort((a, b) => b.date.compareTo(a.date));
-    final recent = activity.take(3).toList();
+    final sources = _eligibleSources(provider);
+
+    // Recent activity — all transactions touching this account, newest first.
+    final activities =
+        provider.transactions
+            .where(
+              (tx) =>
+                  tx.akunTujuanId == view.account.id ||
+                  tx.akunAsalId == view.account.id,
+            )
+            .toList()
+          ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+    final recent = activities.take(3).toList();
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -159,7 +207,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                 const SizedBox(height: 18),
 
                 Text(
-                  account.name,
+                  view.account.nama,
                   style: TextStyle(
                     color: palette.ink,
                     fontSize: 24,
@@ -169,7 +217,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  account.typeLabel,
+                  view.account.tipe.label,
                   style: TextStyle(
                     color: palette.inkMuted,
                     fontSize: 13,
@@ -187,7 +235,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                 const SizedBox(height: 4),
                 Text(
                   widget.isBalanceVisible
-                      ? Money.format(account.balance)
+                      ? Money.format(view.balance)
                       : '••••••••',
                   style: AppTypography.heroBalance.copyWith(
                     color: palette.ink,
@@ -196,7 +244,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                 ),
                 const SizedBox(height: 14),
 
-                if (account.hasTarget) ...[
+                if (view.hasTarget) ...[
                   Row(
                     children: [
                       Expanded(
@@ -208,7 +256,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                         ),
                       ),
                       Text(
-                        Money.formatWhole(account.targetAmount!),
+                        Money.formatWhole(view.targetAmount!),
                         style: AppTypography.rowMeta.copyWith(
                           color: palette.inkMuted,
                         ),
@@ -217,20 +265,20 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                   ),
                   const SizedBox(height: 6),
                   _ProgressBar(
-                    fraction: account.targetProgress,
+                    fraction: view.targetProgress,
                     trackColor: palette.hairline,
-                    fillColor: account.color,
+                    fillColor: view.meta.color,
                   ),
                   const SizedBox(height: 6),
                   Row(
                     children: [
                       Expanded(
                         child: Text(
-                          account.isTargetReached
+                          view.isTargetReached
                               ? 'Target reached'
-                              : '${Money.formatWhole(account.targetRemaining)} to go',
+                              : '${Money.formatWhole(view.targetRemaining)} to go',
                           style: TextStyle(
-                            color: account.isTargetReached
+                            color: view.isTargetReached
                                 ? palette.income
                                 : palette.inkMuted,
                             fontSize: 12,
@@ -239,7 +287,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                         ),
                       ),
                       Text(
-                        '${(account.targetProgress * 100).round()}%',
+                        '${(view.targetProgress * 100).round()}%',
                         style: TextStyle(
                           color: palette.inkMuted,
                           fontSize: 12,
@@ -258,67 +306,105 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                   ),
 
                 const SizedBox(height: 20),
-                const _MicroLabel('ADD SAVINGS'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _QuickPill(
-                      label: Money.formatWhole(100000),
-                      onTap: () => _setAmount(100000),
-                    ),
-                    _QuickPill(
-                      label: Money.formatWhole(500000),
-                      onTap: () => _setAmount(500000),
-                    ),
-                    if (account.hasTarget && account.targetRemaining > 0)
+
+                // ── Add Savings ─────────────────────────────
+                if (sources.isNotEmpty) ...[
+                  const _MicroLabel('ADD SAVINGS'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
                       _QuickPill(
-                        label: 'To target',
-                        onTap: () => _setAmount(account.targetRemaining),
+                        label: Money.formatWhole(100000),
+                        onTap: () => _setAmount(100000),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _SheetTextField(
-                  controller: _amountController,
-                  hint: '0',
-                  prefixText: Money.isIdr ? 'Rp ' : '\$ ',
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                      _QuickPill(
+                        label: Money.formatWhole(500000),
+                        onTap: () => _setAmount(500000),
+                      ),
+                      if (view.hasTarget && view.targetRemaining > 0)
+                        _QuickPill(
+                          label: 'To target',
+                          onTap: () => _setAmount(view.targetRemaining),
+                        ),
+                    ],
                   ),
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 12),
 
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: FilledButton(
-                    onPressed: _canDeposit ? _deposit : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: palette.ctaBackground,
-                      foregroundColor: palette.ctaForeground,
-                      disabledBackgroundColor: palette.border,
-                      disabledForegroundColor: palette.inkMuted,
-                      elevation: 0,
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  const _MicroLabel('FROM ACCOUNT'),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < sources.length; i++) ...[
+                          _PillChip(
+                            label: sources[i].nama,
+                            selected: _sourceAccountId == sources[i].id,
+                            onTap: () => setState(
+                              () => _sourceAccountId = sources[i].id,
+                            ),
+                          ),
+                          if (i != sources.length - 1) const SizedBox(width: 8),
+                        ],
+                      ],
                     ),
-                    child: const Text('Add Savings'),
                   ),
-                ),
+                  const SizedBox(height: 10),
 
+                  _SheetTextField(
+                    controller: _amountController,
+                    hint: '0',
+                    prefixText: Money.isIdr ? 'Rp ' : '\$ ',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 16),
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: FilledButton(
+                      onPressed: _canAddSavings ? _addSavings : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: palette.ctaBackground,
+                        foregroundColor: palette.ctaForeground,
+                        disabledBackgroundColor: palette.border,
+                        disabledForegroundColor: palette.inkMuted,
+                        elevation: 0,
+                        shape: const StadiumBorder(),
+                        textStyle: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      child: const Text('Add Savings'),
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    'Create another account in Settings to record '
+                    'transfers into savings.',
+                    style: TextStyle(
+                      color: palette.inkMuted,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+
+                // ── Recent activity ─────────────────────────
                 if (recent.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   const _MicroLabel('RECENT ACTIVITY'),
                   const SizedBox(height: 6),
                   for (var i = 0; i < recent.length; i++) ...[
                     _ActivityRow(
-                      activity: recent[i],
+                      tx: recent[i],
+                      savingsAccountId: view.account.id,
                       isBalanceVisible: widget.isBalanceVisible,
                     ),
                     if (i != recent.length - 1)
@@ -370,18 +456,34 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
   }
 }
 
-class _ActivityRow extends StatelessWidget {
-  const _ActivityRow({required this.activity, required this.isBalanceVisible});
+class _SourceOption {
+  const _SourceOption({required this.id, required this.nama});
+  final String id;
+  final String nama;
+}
 
-  final SavingsActivity activity;
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({
+    required this.tx,
+    required this.savingsAccountId,
+    required this.isBalanceVisible,
+  });
+
+  final TransactionRecord tx;
+  final String savingsAccountId;
   final bool isBalanceVisible;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final label = activity.note.trim().isEmpty
-        ? Dates.short(activity.date)
-        : '${Dates.short(activity.date)} • ${activity.note}';
+    final isInflow = tx.akunTujuanId == savingsAccountId;
+
+    final label = tx.catatan.trim().isEmpty
+        ? '${Dates.short(tx.tanggal)} • ${isInflow ? 'In' : 'Out'}'
+        : '${Dates.short(tx.tanggal)} • ${tx.catatan}';
+
+    final amountColor = isInflow ? palette.income : palette.ink;
+    final sign = isInflow ? '+' : '-';
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -400,9 +502,9 @@ class _ActivityRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Text(
-            isBalanceVisible ? Money.format(activity.amount) : '••••••',
+            isBalanceVisible ? '$sign${Money.format(tx.nominal)}' : '••••••',
             style: AppTypography.rowAmount.copyWith(
-              color: palette.ink,
+              color: amountColor,
               fontSize: 13.5,
             ),
           ),
@@ -451,13 +553,11 @@ class _ProgressBar extends StatelessWidget {
 
 class _CloseButton extends StatelessWidget {
   const _CloseButton({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return SizedBox(
       width: 44,
       height: 44,
@@ -486,7 +586,6 @@ class _CloseButton extends StatelessWidget {
 
 class _MicroLabel extends StatelessWidget {
   const _MicroLabel(this.text);
-
   final String text;
 
   @override
@@ -498,16 +597,57 @@ class _MicroLabel extends StatelessWidget {
   }
 }
 
+class _PillChip extends StatelessWidget {
+  const _PillChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Material(
+      color: selected ? palette.ctaBackground : Colors.transparent,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected ? palette.ctaBackground : palette.border,
+          width: 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? palette.ctaForeground : palette.ink,
+              fontSize: 13.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _QuickPill extends StatelessWidget {
   const _QuickPill({required this.label, required this.onTap});
-
   final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: Colors.transparent,
       shape: StadiumBorder(side: BorderSide(color: palette.border, width: 1)),
@@ -551,7 +691,6 @@ class _SheetTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: palette.border, width: 1),

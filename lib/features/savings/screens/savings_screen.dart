@@ -1,26 +1,17 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
-import '../models/savings_account.dart';
+import '../../../core/providers/finance_provider.dart';
 import '../widgets/savings_account_sheet.dart';
 import '../widgets/savings_form_sheet.dart';
 import '../widgets/savings_wallet_stack.dart';
 
 class SavingsScreen extends StatelessWidget {
-  const SavingsScreen({
-    super.key,
-    required this.accounts,
-    required this.onAccountsChanged,
-    required this.isBalanceVisible,
-  });
+  const SavingsScreen({super.key, required this.isBalanceVisible});
 
-  final List<SavingsAccount> accounts;
-  final ValueChanged<List<SavingsAccount>> onAccountsChanged;
   final bool isBalanceVisible;
-
-  double get _totalSaved =>
-      accounts.fold<double>(0, (sum, account) => sum + account.balance);
 
   void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
@@ -32,20 +23,20 @@ class SavingsScreen extends StatelessWidget {
 
   Future<void> _openForm(
     BuildContext context, {
-    SavingsAccount? existing,
+    SavingsAccountView? existing,
   }) async {
-    final result = await showSavingsFormSheet(context, existing: existing);
+    final result = await showSavingsFormSheet(
+      context,
+      existingAccount: existing?.account,
+      existingMeta: existing?.meta,
+    );
     if (!context.mounted || result == null) return;
 
-    final updated = [...accounts];
-    final index = updated.indexWhere((a) => a.id == result.item.id);
-    if (index >= 0) {
-      updated[index] = result.item;
-    } else {
-      updated.insert(0, result.item);
-    }
-    onAccountsChanged(updated);
+    final provider = context.read<FinanceProvider>();
+    await provider.saveAccount(result.account);
+    await provider.saveSavingsMeta(result.meta);
 
+    if (!context.mounted) return;
     _showMessage(
       context,
       result.isNew ? 'Savings account added.' : 'Savings account updated.',
@@ -54,41 +45,43 @@ class SavingsScreen extends StatelessWidget {
 
   Future<void> _openAccount(
     BuildContext context,
-    SavingsAccount account,
+    SavingsAccountView view,
   ) async {
     final result = await showSavingsAccountSheet(
       context,
-      account: account,
+      view: view,
       isBalanceVisible: isBalanceVisible,
     );
     if (!context.mounted || result == null) return;
 
+    final provider = context.read<FinanceProvider>();
+
     if (result.editRequested) {
-      await _openForm(context, existing: account);
+      await _openForm(context, existing: view);
       return;
     }
 
-    if (result.deleteRequested) {
-      final updated = accounts.where((a) => a.id != account.id).toList();
-      onAccountsChanged(updated);
-      _showMessage(context, '${account.name} removed.');
+    if (result.deleteAccountRequested) {
+      await provider.deleteAccount(view.account.id);
+      if (!context.mounted) return;
+      _showMessage(context, '${view.account.nama} removed.');
       return;
     }
 
-    final updatedAccount = result.updatedAccount;
-    if (updatedAccount == null) return;
-
-    final updated = [...accounts];
-    final index = updated.indexWhere((a) => a.id == updatedAccount.id);
-    if (index >= 0) updated[index] = updatedAccount;
-    onAccountsChanged(updated);
-
-    _showMessage(context, 'Savings added to ${updatedAccount.name}.');
+    final tx = result.addSavingsTransaction;
+    if (tx != null) {
+      await provider.saveTransaction(tx);
+      if (!context.mounted) return;
+      _showMessage(context, 'Savings added to ${view.account.nama}.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final provider = context.watch<FinanceProvider>();
+    final views = provider.savingsAccounts;
+    final totalSaved = provider.totalSavings;
 
     return ColoredBox(
       color: palette.canvas,
@@ -122,7 +115,7 @@ class SavingsScreen extends StatelessWidget {
                   child: _SummaryMetric(
                     label: 'Total saved',
                     value: isBalanceVisible
-                        ? Money.format(_totalSaved)
+                        ? Money.format(totalSaved)
                         : '••••••',
                   ),
                 ),
@@ -130,14 +123,14 @@ class SavingsScreen extends StatelessWidget {
                 Expanded(
                   child: _SummaryMetric(
                     label: 'Accounts',
-                    value: '${accounts.length}',
+                    value: '${views.length}',
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 22),
 
-            if (accounts.isEmpty)
+            if (views.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Center(
@@ -164,9 +157,9 @@ class SavingsScreen extends StatelessWidget {
               )
             else ...[
               SavingsWalletStack(
-                accounts: accounts,
+                accounts: views,
                 isBalanceVisible: isBalanceVisible,
-                onTapAccount: (account) => _openAccount(context, account),
+                onTapAccount: (view) => _openAccount(context, view),
               ),
               const SizedBox(height: 12),
               Center(
@@ -183,15 +176,15 @@ class SavingsScreen extends StatelessWidget {
   }
 }
 
+// ── Local helpers ────────────────────────────────────────────────
+
 class _NewButton extends StatelessWidget {
   const _NewButton({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
       color: palette.ctaBackground,
       shape: const StadiumBorder(),
@@ -224,14 +217,12 @@ class _NewButton extends StatelessWidget {
 
 class _SummaryMetric extends StatelessWidget {
   const _SummaryMetric({required this.label, required this.value});
-
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

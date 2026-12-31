@@ -1,8 +1,12 @@
+import 'package:finance_tracker/app/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/models/tx_record.dart';
+import '../../../core/models/debt_record.dart';
+import '../../debts/models/debt_item.dart';
+import '../widgets/upcoming_payment.dart';
 import '../../../core/providers/finance_provider.dart';
 import '../../../core/services/auth_service.dart';
 import '../widgets/add_transaction_sheet.dart';
@@ -81,6 +85,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onNotificationsTap: () {
                 _showMessage('No new notifications.');
               },
+              onSyncPillTap: () => widget.onNavigate(4),
             ),
             const SizedBox(height: 28),
 
@@ -132,6 +137,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
             ),
+            // ── Due Soon (debts due ≤ 3 days or overdue) ──────
+            ..._buildDueSoonSection(palette, provider),
+
             const SizedBox(height: 30),
 
             RecentTransactions(
@@ -172,5 +180,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ? 'transfer'
           : 'expense',
     );
+  }
+    List<Widget> _buildDueSoonSection(
+    AppPalette palette,
+    FinanceProvider provider,
+  ) {
+    final upcoming =
+        provider.debts
+            .where(
+              (d) =>
+                  !d.isPaid &&
+                  d.jatuhTempo != null &&
+                  (d.isOverdue || d.isDueSoon),
+            )
+            .toList()
+          ..sort((a, b) => a.jatuhTempo!.compareTo(b.jatuhTempo!));
+    final limited = upcoming.take(3).toList();
+
+    if (limited.isEmpty) return const [];
+
+    return [
+      const SizedBox(height: 28),
+      Text(
+        'Due Soon',
+        style: AppTypography.sectionTitle.copyWith(color: palette.ink),
+      ),
+      const SizedBox(height: 4),
+      for (var i = 0; i < limited.length; i++) ...[
+        UpcomingPayment(
+          partyName: limited[i].pihak,
+          amount: limited[i].sisaNominal,
+          dueDate: limited[i].jatuhTempo!,
+          isOverdue: limited[i].isOverdue,
+          isReceivable: limited[i].tipe == DebtType.piutang,
+          isBalanceVisible: widget.isBalanceVisible,
+        ),
+        if (i != limited.length - 1)
+          Container(height: 1, color: palette.hairline),
+      ],
+    ];
   }
 }

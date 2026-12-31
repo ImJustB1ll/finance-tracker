@@ -1,5 +1,6 @@
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
+import 'package:material_ui/material_ui.dart';
 import '../constants/sheet_constants.dart';
 import 'parsing_helpers.dart';
 
@@ -64,6 +65,17 @@ class SavingsMetaRecord extends HiveObject {
   };
 
   bool get hasTarget => nominalTarget != null && nominalTarget! > 0;
+
+  /// Parses [warnaHex] into a [Color]. Returns `#5B6CFF` (catIndigo) on
+  /// invalid input.
+  Color get color {
+    final hex = warnaHex.replaceFirst('#', '');
+    if (hex.length != 6 && hex.length != 8) return const Color(0xFF5B6CFF);
+    final value = int.tryParse(hex, radix: 16);
+    if (value == null) return const Color(0xFF5B6CFF);
+    if (hex.length == 6) return Color(0xFF000000 | value);
+    return Color(value);
+  }
 
   SavingsMetaRecord copyWith({
     String? id,

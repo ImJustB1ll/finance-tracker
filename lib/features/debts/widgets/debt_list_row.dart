@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/models/debt_record.dart';
 import '../models/debt_item.dart';
 
 /// Flat hairline-compatible debt/receivable row.
@@ -14,7 +15,7 @@ class DebtListRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final DebtItem debt;
+  final DebtRecord debt;
   final bool isBalanceVisible;
   final VoidCallback onTap;
 
@@ -32,12 +33,12 @@ class DebtListRow extends StatelessWidget {
 
     final amountColor = debt.isPaid ? palette.inkSubtle : palette.ink;
     final amountText = isBalanceVisible
-        ? Money.format(debt.isPaid ? debt.initialAmount : debt.remainingAmount)
+        ? Money.format(debt.isPaid ? debt.nominalAwal : debt.sisaNominal)
         : '••••••';
 
-    final meta = debt.note.trim().isEmpty
+    final meta = debt.catatan.trim().isEmpty
         ? debt.typeLabel
-        : '${debt.typeLabel} • ${debt.note.trim()}';
+        : '${debt.typeLabel} • ${debt.catatan.trim()}';
 
     return Material(
       color: Colors.transparent,
@@ -58,7 +59,7 @@ class DebtListRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          debt.partyName,
+                          debt.pihak,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.rowTitle.copyWith(

@@ -1,25 +1,33 @@
+import 'package:finance_tracker/app/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
-import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/providers/finance_provider.dart';
 
 class DashboardHeader extends StatelessWidget {
   const DashboardHeader({
     super.key,
-    this.userName = 'Michael',
+    this.userName = 'Pengguna',
     this.profileImageUrl,
     required this.onNotificationsTap,
     this.hasUnreadNotifications = true,
+    this.onSyncPillTap,
   });
 
   final String userName;
   final String? profileImageUrl;
   final VoidCallback onNotificationsTap;
   final bool hasUnreadNotifications;
+  final VoidCallback? onSyncPillTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final provider = context.watch<FinanceProvider>();
+    final pending = provider.pendingCount;
+    final failed = provider.failedCount;
+    final showPill = pending > 0 || failed > 0;
 
     return Row(
       children: [
@@ -35,6 +43,10 @@ class DashboardHeader extends StatelessWidget {
             ),
           ),
         ),
+        if (showPill) ...[
+          _SyncPill(pending: pending, failed: failed, onTap: onSyncPillTap),
+          const SizedBox(width: 6),
+        ],
         _CircularButton(
           icon: Icons.notifications_none_rounded,
           tooltip: 'Notifications',
@@ -44,6 +56,69 @@ class DashboardHeader extends StatelessWidget {
         const SizedBox(width: 10),
         _Avatar(profileImageUrl: profileImageUrl, userName: userName),
       ],
+    );
+  }
+}
+
+class _SyncPill extends StatelessWidget {
+  const _SyncPill({required this.pending, required this.failed, this.onTap});
+
+  final int pending;
+  final int failed;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final hasFailed = failed > 0;
+    final color = hasFailed ? palette.expense : palette.warning;
+    final bgColor = color.withValues(alpha: 0.14);
+    final count = hasFailed ? failed : pending;
+    final label = count > 9 ? '9+' : '$count';
+
+    return SizedBox(
+      height: 44,
+      child: Material(
+        color: Colors.transparent,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: Center(
+            child: Container(
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,28 +1,31 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../app/formatters.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/models/debt_record.dart';
+import '../../../core/models/tx_record.dart';
+import '../../../core/providers/finance_provider.dart';
 import '../models/debt_item.dart';
 
 class DebtPayoffResult {
   const DebtPayoffResult({
     this.updatedDebt,
-    this.paymentAmount = 0,
-    this.recordToBalance = false,
+    this.linkedTransaction,
     this.editRequested = false,
   });
 
-  final DebtItem? updatedDebt;
-  final double paymentAmount;
-  final bool recordToBalance;
+  final DebtRecord? updatedDebt;
+  final TransactionRecord? linkedTransaction;
   final bool editRequested;
 }
 
 Future<DebtPayoffResult?> showDebtPayoffSheet(
   BuildContext context, {
-  required DebtItem debt,
+  required DebtRecord debt,
   required bool isBalanceVisible,
 }) {
   return showModalBottomSheet<DebtPayoffResult>(
@@ -38,7 +41,7 @@ Future<DebtPayoffResult?> showDebtPayoffSheet(
 class _DebtPayoffSheet extends StatefulWidget {
   const _DebtPayoffSheet({required this.debt, required this.isBalanceVisible});
 
-  final DebtItem debt;
+  final DebtRecord debt;
   final bool isBalanceVisible;
 
   @override
@@ -48,6 +51,20 @@ class _DebtPayoffSheet extends StatefulWidget {
 class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
   final TextEditingController _amountController = TextEditingController();
   bool _recordToBalance = true;
+  String? _selectedAccountId;
+
+  @override
+  void initState() {
+    super.initState();
+    final accounts = context.read<FinanceProvider>().activeAccounts;
+    if (accounts.isNotEmpty) {
+      _selectedAccountId = accounts.first.id;
+      _recordToBalance = true;
+    } else {
+      _selectedAccountId = null;
+      _recordToBalance = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -58,14 +75,19 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
   double? get _parsedAmount =>
       double.tryParse(_amountController.text.trim().replaceAll(',', ''));
 
-  bool get _canSubmit => (_parsedAmount ?? 0) > 0 && !widget.debt.isPaid;
-
-  String _amountString(double value) {
-    return Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  bool get _canSubmit {
+    if (widget.debt.isPaid) return false;
+    final amount = _parsedAmount;
+    if (amount == null || amount <= 0) return false;
+    if (_recordToBalance && _selectedAccountId == null) return false;
+    return true;
   }
 
+  String _amountString(double value) =>
+      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+
   void _setFraction(double fraction) {
-    final value = widget.debt.remainingAmount * fraction;
+    final value = widget.debt.sisaNominal * fraction;
     _amountController.text = _amountString(value);
     setState(() {});
   }
@@ -74,22 +96,38 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
     if (!_canSubmit) return;
 
     final requested = _parsedAmount!;
-    final payment = math.min(requested, widget.debt.remainingAmount);
-    final nextRemaining = math.max(0.0, widget.debt.remainingAmount - payment);
+    final payment = math.min(requested, widget.debt.sisaNominal);
+    final nextRemaining = math.max(0.0, widget.debt.sisaNominal - payment);
+    final now = DateTime.now();
 
     final updated = widget.debt.copyWith(
-      remainingAmount: nextRemaining,
+      sisaNominal: nextRemaining,
       status: nextRemaining <= 0 ? DebtStatus.lunas : DebtStatus.belumLunas,
-      updatedAt: DateTime.now(),
+      updatedAt: now,
     );
 
-    Navigator.of(context).pop(
-      DebtPayoffResult(
-        updatedDebt: updated,
-        paymentAmount: payment,
-        recordToBalance: _recordToBalance,
-      ),
-    );
+    TransactionRecord? linked;
+    if (_recordToBalance && _selectedAccountId != null) {
+      // Section 7.4: paying down a Hutang → Pengeluaran (expense);
+      // receiving payment on a Piutang → Pemasukan (income).
+      final isHutang = widget.debt.tipe == DebtType.hutang;
+      linked = TransactionRecord(
+        id: const Uuid().v4(),
+        tanggal: now,
+        tipe: isHutang ? TxType.pengeluaran : TxType.pemasukan,
+        akunAsalId: isHutang ? _selectedAccountId : null,
+        akunTujuanId: isHutang ? null : _selectedAccountId,
+        nominal: payment,
+        catatan: isHutang
+            ? 'Repayment to ${widget.debt.pihak}'
+            : 'Repayment from ${widget.debt.pihak}',
+        updatedAt: now,
+        hutangId: widget.debt.id,
+      );
+    }
+
+    Navigator.of(context)
+        .pop(DebtPayoffResult(updatedDebt: updated, linkedTransaction: linked));
   }
 
   @override
@@ -97,6 +135,7 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
     final palette = context.palette;
     final debt = widget.debt;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final activeAccounts = context.watch<FinanceProvider>().activeAccounts;
 
     final statusColor = debt.isPaid
         ? palette.income
@@ -125,7 +164,7 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
                 const SizedBox(height: 18),
 
                 Text(
-                  debt.partyName,
+                  debt.pihak,
                   style: TextStyle(
                     color: palette.ink,
                     fontSize: 24,
@@ -154,7 +193,7 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
                 const SizedBox(height: 4),
                 Text(
                   widget.isBalanceVisible
-                      ? Money.format(debt.remainingAmount)
+                      ? Money.format(debt.sisaNominal)
                       : '••••••••',
                   style: AppTypography.heroBalance.copyWith(
                     color: palette.ink,
@@ -170,9 +209,21 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _PillChip(label: '25%', onTap: () => _setFraction(0.25)),
-                      _PillChip(label: '50%', onTap: () => _setFraction(0.5)),
-                      _PillChip(label: 'Full', onTap: () => _setFraction(1.0)),
+                      _PillChip(
+                        label: '25%',
+                        selected: false,
+                        onTap: () => _setFraction(0.25),
+                      ),
+                      _PillChip(
+                        label: '50%',
+                        selected: false,
+                        onTap: () => _setFraction(0.5),
+                      ),
+                      _PillChip(
+                        label: 'Full',
+                        selected: false,
+                        onTap: () => _setFraction(1.0),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -187,47 +238,84 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
                   ),
                   const SizedBox(height: 16),
 
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Record to Account Balance',
-                                style: TextStyle(
-                                  color: palette.ink,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+                  if (activeAccounts.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Record to Account Balance',
+                                  style: TextStyle(
+                                    color: palette.ink,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                debt.type == DebtType.hutang
-                                    ? 'Creates a linked expense transaction.'
-                                    : 'Creates a linked income transaction.',
-                                style: TextStyle(
-                                  color: palette.inkMuted,
-                                  fontSize: 12,
+                                const SizedBox(height: 2),
+                                Text(
+                                  debt.tipe == DebtType.hutang
+                                      ? 'Creates a linked expense transaction.'
+                                      : 'Creates a linked income transaction.',
+                                  style: TextStyle(
+                                    color: palette.inkMuted,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        Switch.adaptive(
-                          value: _recordToBalance,
-                          onChanged: (v) =>
-                              setState(() => _recordToBalance = v),
-                        ),
-                      ],
+                          Switch.adaptive(
+                            value: _recordToBalance,
+                            onChanged: (v) =>
+                                setState(() => _recordToBalance = v),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    if (_recordToBalance) ...[
+                      const SizedBox(height: 12),
+                      const _MicroLabel('ACCOUNT'),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < activeAccounts.length; i++) ...[
+                              _PillChip(
+                                label: activeAccounts[i].nama,
+                                selected:
+                                    _selectedAccountId == activeAccounts[i].id,
+                                onTap: () => setState(
+                                  () =>
+                                      _selectedAccountId = activeAccounts[i].id,
+                                ),
+                              ),
+                              if (i != activeAccounts.length - 1)
+                                const SizedBox(width: 8),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ] else ...[
+                    Text(
+                      'Create an account in Settings to record this against '
+                      'a balance.',
+                      style: TextStyle(
+                        color: palette.inkMuted,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 20),
 
                   SizedBox(
@@ -280,15 +368,15 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
   }
 }
 
+// ── Local helpers ────────────────────────────────────────────────
+
 class _CloseButton extends StatelessWidget {
   const _CloseButton({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return SizedBox(
       width: 44,
       height: 44,
@@ -317,7 +405,6 @@ class _CloseButton extends StatelessWidget {
 
 class _MicroLabel extends StatelessWidget {
   const _MicroLabel(this.text);
-
   final String text;
 
   @override
@@ -330,18 +417,27 @@ class _MicroLabel extends StatelessWidget {
 }
 
 class _PillChip extends StatelessWidget {
-  const _PillChip({required this.label, required this.onTap});
+  const _PillChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     return Material(
-      color: Colors.transparent,
-      shape: StadiumBorder(side: BorderSide(color: palette.border, width: 1)),
+      color: selected ? palette.ctaBackground : Colors.transparent,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected ? palette.ctaBackground : palette.border,
+          width: 1,
+        ),
+      ),
       child: InkWell(
         onTap: onTap,
         customBorder: const StadiumBorder(),
@@ -352,9 +448,9 @@ class _PillChip extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: palette.ink,
+              color: selected ? palette.ctaForeground : palette.ink,
               fontSize: 13.5,
-              fontWeight: FontWeight.w500,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -382,7 +478,6 @@ class _SheetTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
       borderSide: BorderSide(color: palette.border, width: 1),
