@@ -135,12 +135,14 @@ class _WalletCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                if (view.hasTarget) ...[
+                                if (view.hasTarget) ...[
                   Row(
                     children: [
                       Expanded(
                         child: Text(
-                          'Target ${isBalanceVisible ? Money.formatWhole(view.targetAmount!) : '••••'}',
+                          view.isTargetReached
+                              ? 'Target reached'
+                              : 'Target ${isBalanceVisible ? Money.formatWhole(view.targetAmount!) : '••••'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

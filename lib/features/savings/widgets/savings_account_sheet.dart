@@ -15,16 +15,8 @@ class SavingsAccountSheetResult {
     this.deleteAccountRequested = false,
   });
 
-  /// Transfer transaction to record savings inflow. Set when the user
-  /// tapped "Add Savings" with a valid source account + amount.
   final TransactionRecord? addSavingsTransaction;
-
   final bool editRequested;
-
-  /// True when the user tapped "Remove account" in the confirm dialog.
-  /// The screen should call `provider.deleteAccount(...)` — that
-  /// cascades to savings metadata if the account is unreferenced, or
-  /// archives it if referenced.
   final bool deleteAccountRequested;
 }
 
@@ -63,7 +55,6 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
   @override
   void initState() {
     super.initState();
-    // Pre-select the first eligible source account.
     final sources = _eligibleSources(context.read<FinanceProvider>());
     if (sources.isNotEmpty) {
       _sourceAccountId = sources.first.id;
@@ -76,8 +67,6 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
     super.dispose();
   }
 
-  /// Active accounts excluding this savings account — these can be
-  /// transfer sources for "Add Savings".
   List<_SourceOption> _eligibleSources(FinanceProvider p) {
     return p.activeAccounts
         .where((a) => a.id != widget.view.account.id)
@@ -173,10 +162,12 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
     final provider = context.watch<FinanceProvider>();
     final view = widget.view;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final balanceVisible = widget.isBalanceVisible;
 
     final sources = _eligibleSources(provider);
 
-    // Recent activity — all transactions touching this account, newest first.
+    // Recent activity — transactions touching this account, newest first.
+    // Cap at 10 for a fuller history view; the sheet scrolls.
     final activities =
         provider.transactions
             .where(
@@ -186,7 +177,13 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
             )
             .toList()
           ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
-    final recent = activities.take(3).toList();
+    final recent = activities.take(10).toList();
+
+    // Over-target indicator
+    final overAmount = view.hasTarget
+        ? (view.balance - view.targetAmount!).clamp(0.0, double.infinity)
+        : 0.0;
+    final isOverTarget = view.hasTarget && overAmount > 0;
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -234,9 +231,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  widget.isBalanceVisible
-                      ? Money.format(view.balance)
-                      : '••••••••',
+                  balanceVisible ? Money.format(view.balance) : '••••••••',
                   style: AppTypography.heroBalance.copyWith(
                     color: palette.ink,
                     fontSize: 30,
@@ -244,6 +239,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                 ),
                 const SizedBox(height: 14),
 
+                // ── Target section (masked consistently) ────────
                 if (view.hasTarget) ...[
                   Row(
                     children: [
@@ -256,7 +252,9 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                         ),
                       ),
                       Text(
-                        Money.formatWhole(view.targetAmount!),
+                        balanceVisible
+                            ? Money.formatWhole(view.targetAmount!)
+                            : '••••',
                         style: AppTypography.rowMeta.copyWith(
                           color: palette.inkMuted,
                         ),
@@ -275,8 +273,14 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                       Expanded(
                         child: Text(
                           view.isTargetReached
-                              ? 'Target reached'
-                              : '${Money.formatWhole(view.targetRemaining)} to go',
+                              ? (isOverTarget && balanceVisible
+                                    ? 'Over target by ${Money.formatWhole(overAmount)}'
+                                    : 'Target reached')
+                              : balanceVisible
+                              ? '${Money.formatWhole(view.targetRemaining)} to go'
+                              : '•••• to go',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: view.isTargetReached
                                 ? palette.income
@@ -286,6 +290,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '${(view.targetProgress * 100).round()}%',
                         style: TextStyle(
@@ -405,10 +410,19 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                     _ActivityRow(
                       tx: recent[i],
                       savingsAccountId: view.account.id,
-                      isBalanceVisible: widget.isBalanceVisible,
+                      isBalanceVisible: balanceVisible,
                     ),
                     if (i != recent.length - 1)
                       Container(height: 1, color: palette.hairline),
+                  ],
+                  if (activities.length > recent.length) ...[
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Text(
+                        'Showing ${recent.length} of ${activities.length}',
+                        style: TextStyle(color: palette.inkMuted, fontSize: 11),
+                      ),
+                    ),
                   ],
                 ],
 
