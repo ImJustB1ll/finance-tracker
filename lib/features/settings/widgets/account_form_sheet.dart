@@ -64,26 +64,20 @@ class _AccountFormSheetState extends State<_AccountFormSheet> {
     super.dispose();
   }
 
-  String _amountString(double value) =>
-      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  String _amountString(double value) => Money.toDisplayInput(value);
 
-  double? get _parsedBalance {
-    final raw = _balanceController.text.trim();
-    if (raw.isEmpty) return 0;
-    return double.tryParse(raw.replaceAll(',', ''));
-  }
+  double get _parsedBalance => Money.parseInput(_balanceController.text);
 
   bool get _canSubmit {
     if (_nameController.text.trim().isEmpty) return false;
-    final b = _parsedBalance;
-    return b != null && b >= 0;
+    return _parsedBalance >= 0;
   }
 
   void _submit() {
     if (!_canSubmit) return;
 
     final nama = _nameController.text.trim();
-    final balance = _parsedBalance ?? 0;
+    final balance = _parsedBalance;
 
     if (_isNew) {
       final item = AccountRecord(

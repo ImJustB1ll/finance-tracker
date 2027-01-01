@@ -70,15 +70,13 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
     super.dispose();
   }
 
-  String _amountString(double value) =>
-      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  String _amountString(double value) => Money.toDisplayInput(value);
 
-  double? get _parsedAmount =>
-      double.tryParse(_amountController.text.trim().replaceAll(',', ''));
+  double get _parsedAmount => Money.parseInput(_amountController.text);
 
   bool get _canSubmit {
     final amount = _parsedAmount;
-    if (amount == null || amount <= 0) return false;
+    if (amount <= 0) return false;
     if (_isNew && _selectedCategoryId == null) return false;
     return true;
   }
@@ -98,7 +96,7 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
   void _submit() {
     if (!_canSubmit) return;
 
-    final amount = _parsedAmount!;
+    final amount = _parsedAmount;
     final note = _noteController.text.trim();
     final now = DateTime.now();
 

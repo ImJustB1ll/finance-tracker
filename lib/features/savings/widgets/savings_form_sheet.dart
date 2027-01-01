@@ -97,14 +97,9 @@ class _SavingsFormSheetState extends State<_SavingsFormSheet> {
     super.dispose();
   }
 
-  String _amountString(double value) =>
-      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  String _amountString(double value) => Money.toDisplayInput(value);
 
-  double? _parseAmount(String raw) {
-    final trimmed = raw.trim().replaceAll(',', '');
-    if (trimmed.isEmpty) return null;
-    return double.tryParse(trimmed);
-  }
+  double? _parseAmount(String raw) => Money.parseInputOrNull(raw);
 
   bool get _canSubmit {
     if (_nameController.text.trim().isEmpty) return false;

@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -892,7 +891,9 @@ class _AccountRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${account.tipe.label} • Opening $balanceText',
+                      account.isActive
+                          ? '${account.tipe.label} • Opening $balanceText'
+                          : '${account.tipe.label} • Archived',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.rowMeta.copyWith(

@@ -73,19 +73,17 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
     super.dispose();
   }
 
-  double? get _parsedAmount =>
-      double.tryParse(_amountController.text.trim().replaceAll(',', ''));
+    double get _parsedAmount => Money.parseInput(_amountController.text);
 
   bool get _canSubmit {
     if (widget.debt.isPaid) return false;
     final amount = _parsedAmount;
-    if (amount == null || amount <= 0) return false;
+    if (amount <= 0) return false;
     if (_recordToBalance && _selectedAccountId == null) return false;
     return true;
   }
 
-  String _amountString(double value) =>
-      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  String _amountString(double value) => Money.toDisplayInput(value);
 
   void _setFraction(double fraction) {
     final value = widget.debt.sisaNominal * fraction;
@@ -96,7 +94,7 @@ class _DebtPayoffSheetState extends State<_DebtPayoffSheet> {
   void _submit() {
     if (!_canSubmit) return;
 
-    final requested = _parsedAmount!;
+    final requested = _parsedAmount;
     final payment = math.min(requested, widget.debt.sisaNominal);
     final nextRemaining = math.max(0.0, widget.debt.sisaNominal - payment);
     final now = DateTime.now();

@@ -74,14 +74,11 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
         .toList();
   }
 
-  double? get _parsedAmount =>
-      double.tryParse(_amountController.text.trim().replaceAll(',', ''));
+  double get _parsedAmount => Money.parseInput(_amountController.text);
 
-  bool get _canAddSavings =>
-      _sourceAccountId != null && (_parsedAmount ?? 0) > 0;
+  bool get _canAddSavings => _sourceAccountId != null && _parsedAmount > 0;
 
-  String _amountString(double value) =>
-      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  String _amountString(double value) => Money.toDisplayInput(value);
 
   void _setAmount(double value) {
     _amountController.text = _amountString(value);
@@ -91,7 +88,7 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
   void _addSavings() {
     if (!_canAddSavings) return;
 
-    final amount = _parsedAmount!;
+    final amount = _parsedAmount;
     final now = DateTime.now();
 
     final tx = TransactionRecord(
@@ -321,11 +318,11 @@ class _SavingsAccountSheetState extends State<_SavingsAccountSheet> {
                     runSpacing: 8,
                     children: [
                       _QuickPill(
-                        label: Money.formatWhole(100000),
+                        label: Money.format(100000),
                         onTap: () => _setAmount(100000),
                       ),
                       _QuickPill(
-                        label: Money.formatWhole(500000),
+                        label: Money.format(500000),
                         onTap: () => _setAmount(500000),
                       ),
                       if (view.hasTarget && view.targetRemaining > 0)

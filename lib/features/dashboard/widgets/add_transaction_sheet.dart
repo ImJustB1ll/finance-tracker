@@ -63,7 +63,7 @@ class _AddTransactionSheetState extends State<_AddTransactionSheet> {
     final e = widget.existing;
     _titleController = TextEditingController(text: e?.catatan ?? '');
     _amountController = TextEditingController(
-      text: e == null ? '' : _amountString(e.nominal),
+      text: e == null ? '' : Money.toDisplayInput(e.nominal),
     );
     _type = e?.tipe ?? TxType.pengeluaran;
     _date = e?.tanggal ?? DateTime.now();
@@ -79,9 +79,6 @@ class _AddTransactionSheetState extends State<_AddTransactionSheet> {
     _amountController.dispose();
     super.dispose();
   }
-
-  String _amountString(double value) =>
-      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
 
   List<AccountRecord> _availableAccounts(FinanceProvider p) =>
       _isNew ? p.activeAccounts : p.accounts;
@@ -168,15 +165,13 @@ class _AddTransactionSheetState extends State<_AddTransactionSheet> {
   void _save() {
     final p = context.read<FinanceProvider>();
     final title = _titleController.text.trim();
-    final amount = double.tryParse(
-      _amountController.text.trim().replaceAll(',', ''),
-    );
+    final amount = Money.parseInput(_amountController.text);
 
     if (title.isEmpty) {
       setState(() => _error = 'Please enter a title.');
       return;
     }
-    if (amount == null || amount <= 0) {
+    if (amount <= 0) {
       setState(() => _error = 'Please enter a valid amount.');
       return;
     }

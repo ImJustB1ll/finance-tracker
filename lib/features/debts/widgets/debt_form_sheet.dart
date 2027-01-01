@@ -102,11 +102,9 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
     super.dispose();
   }
 
-  String _amountString(double value) =>
-      Money.isIdr ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  String _amountString(double value) => Money.toDisplayInput(value);
 
-  double? get _parsedAmount =>
-      double.tryParse(_amountController.text.trim().replaceAll(',', ''));
+  double get _parsedAmount => Money.parseInput(_amountController.text);
 
   /// Amount fields are locked when a debt is either fully paid OR has
   /// linked transactions. This prevents:
@@ -124,7 +122,7 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
     if (!_isNew && _isAmountLocked(hasLinked)) return true;
 
     final amount = _parsedAmount;
-    if (amount == null || amount <= 0) return false;
+    if (amount <= 0) return false;
     if (_isNew && _recordToBalance && _selectedAccountId == null) return false;
     return true;
   }
@@ -180,7 +178,7 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
 
     // ── NEW ────────────────────────────────────────────────────────
     if (_isNew) {
-      final amount = _parsedAmount!;
+      final amount = _parsedAmount;
       final debtId = const Uuid().v4();
       final today = DateTime(now.year, now.month, now.day);
       final debt = DebtRecord(
@@ -238,7 +236,7 @@ class _DebtFormSheetState extends State<_DebtFormSheet> {
     }
 
     // Free edit — either no linked tx, or new-ish debt.
-    final amount = _parsedAmount!;
+    final amount = _parsedAmount;
     final nextInitial = _hasPartialPayment ? existing.nominalAwal : amount;
     final nextRemaining = amount;
 
