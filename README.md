@@ -1,4 +1,3 @@
-# FINANCE TRACKER APP
+# Tidepocket
 
-A Flutter project.
-c
+> A personal finance tracker backed by your own Google Sheet.

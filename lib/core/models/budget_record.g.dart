@@ -13,16 +13,32 @@ class BudgetRecordAdapter extends TypeAdapter<BudgetRecord> {
   @override
   BudgetRecord read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    dynamic field0, field1, field2, field3, field4, field5;
+    for (var i = 0; i < numOfFields; i++) {
+      switch (reader.readByte()) {
+        case 0:
+          field0 = reader.read();
+        case 1:
+          field1 = reader.read();
+        case 2:
+          field2 = reader.read();
+        case 3:
+          field3 = reader.read();
+        case 4:
+          field4 = reader.read();
+        case 5:
+          field5 = reader.read();
+        default:
+          reader.read();
+      }
+    }
     return BudgetRecord(
-      id: fields[0] as String,
-      periode: fields[1] as String,
-      kategoriId: fields[2] as String,
-      nominalRencana: (fields[3] as num).toDouble(),
-      catatan: fields[4] == null ? '' : fields[4] as String,
-      updatedAt: fields[5] as DateTime,
+      id: field0 as String,
+      periode: field1 as String,
+      kategoriId: field2 as String,
+      nominalRencana: (field3 as num).toDouble(),
+      catatan: field4 == null ? '' : field4 as String,
+      updatedAt: field5 as DateTime,
     );
   }
 

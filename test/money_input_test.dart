@@ -1,4 +1,4 @@
-import 'package:finance_tracker/app/formatters.dart';
+import 'package:tidepocket/app/formatters.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

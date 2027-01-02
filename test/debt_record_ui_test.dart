@@ -1,5 +1,5 @@
-import 'package:finance_tracker/core/models/debt_record.dart';
-import 'package:finance_tracker/features/debts/models/debt_item.dart';
+import 'package:tidepocket/core/models/debt_record.dart';
+import 'package:tidepocket/features/debts/models/debt_item.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 

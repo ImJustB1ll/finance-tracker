@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:finance_tracker/core/models/tx_record.dart';
-import 'package:finance_tracker/core/services/local_storage_service.dart';
+import 'package:tidepocket/core/models/tx_record.dart';
+import 'package:tidepocket/core/services/local_storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 

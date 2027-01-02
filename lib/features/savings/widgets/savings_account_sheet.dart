@@ -1,4 +1,4 @@
-import 'package:finance_tracker/core/models/account_record.dart';
+import 'package:tidepocket/core/models/account_record.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';

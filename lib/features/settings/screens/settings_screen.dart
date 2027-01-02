@@ -21,7 +21,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _biometricEnabled = false;
 
   // ── Helpers ──────────────────────────────────────────────────
 
@@ -522,7 +521,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 28),
             Center(
               child: Text(
-                'Finance Tracker • 1.0.0+1',
+                'Tidepocket • 1.0.0+1',
                 style: TextStyle(color: palette.inkMuted, fontSize: 12),
               ),
             ),
@@ -737,40 +736,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-            ),
-          ),
-          Container(height: 1, color: palette.hairline),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Biometric lock',
-                        style: AppTypography.rowTitle.copyWith(
-                          color: palette.ink,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Placeholder until local_auth is added.',
-                        style: TextStyle(color: palette.inkMuted, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                Switch.adaptive(
-                  value: _biometricEnabled,
-                  onChanged: (v) {
-                    setState(() => _biometricEnabled = v);
-                    _showMessage('Biometric lock is not wired yet.');
-                  },
-                ),
-              ],
             ),
           ),
         ],

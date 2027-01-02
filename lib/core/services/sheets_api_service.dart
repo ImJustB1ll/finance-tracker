@@ -106,7 +106,7 @@ class SheetsApiService {
   /// Creates a new spreadsheet in the user's Drive under `drive.file`
   /// with all six tabs pre-created (empty — headers not written yet).
   /// Returns the new spreadsheet ID.
-  Future<String> createSpreadsheet({String title = 'Finance Tracker'}) async {
+  Future<String> createSpreadsheet({String title = 'Tidepocket'}) async {
     final body = {
       'properties': {'title': title},
       'sheets': [
@@ -153,7 +153,7 @@ class SheetsApiService {
   /// Convenience: create a fresh spreadsheet and immediately write all
   /// header rows. Used by SetupScreen in Phase 2.
   Future<String> createAndInitializeSpreadsheet({
-    String title = 'Finance Tracker',
+    String title = 'Tidepocket',
   }) async {
     final id = await createSpreadsheet(title: title);
     await initializeHeaders(id);

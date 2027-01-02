@@ -1,9 +1,9 @@
-import 'package:finance_tracker/core/models/budget_record.dart';
-import 'package:finance_tracker/core/models/account_record.dart';
-import 'package:finance_tracker/core/models/category_record.dart';
-import 'package:finance_tracker/core/models/tx_record.dart';
-import 'package:finance_tracker/features/analytics/models/analytics_aggregator.dart';
-import 'package:finance_tracker/features/analytics/models/analytics_data.dart';
+import 'package:tidepocket/core/models/budget_record.dart';
+import 'package:tidepocket/core/models/account_record.dart';
+import 'package:tidepocket/core/models/category_record.dart';
+import 'package:tidepocket/core/models/tx_record.dart';
+import 'package:tidepocket/features/analytics/models/analytics_aggregator.dart';
+import 'package:tidepocket/features/analytics/models/analytics_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

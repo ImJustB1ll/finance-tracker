@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:finance_tracker/core/models/account_record.dart';
-import 'package:finance_tracker/core/models/budget_record.dart';
-import 'package:finance_tracker/core/models/savings_meta_record.dart';
-import 'package:finance_tracker/core/models/tx_record.dart';
-import 'package:finance_tracker/core/providers/finance_provider.dart';
-import 'package:finance_tracker/core/services/local_storage_service.dart';
+import 'package:tidepocket/core/models/account_record.dart';
+import 'package:tidepocket/core/models/budget_record.dart';
+import 'package:tidepocket/core/models/savings_meta_record.dart';
+import 'package:tidepocket/core/models/tx_record.dart';
+import 'package:tidepocket/core/providers/finance_provider.dart';
+import 'package:tidepocket/core/services/local_storage_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';

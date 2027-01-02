@@ -13,16 +13,32 @@ class SavingsMetaRecordAdapter extends TypeAdapter<SavingsMetaRecord> {
   @override
   SavingsMetaRecord read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    dynamic field0, field1, field2, field3, field4, field5;
+    for (var i = 0; i < numOfFields; i++) {
+      switch (reader.readByte()) {
+        case 0:
+          field0 = reader.read();
+        case 1:
+          field1 = reader.read();
+        case 2:
+          field2 = reader.read();
+        case 3:
+          field3 = reader.read();
+        case 4:
+          field4 = reader.read();
+        case 5:
+          field5 = reader.read();
+        default:
+          reader.read();
+      }
+    }
     return SavingsMetaRecord(
-      id: fields[0] as String,
-      akunId: fields[1] as String,
-      nominalTarget: (fields[2] as num?)?.toDouble(),
-      warnaHex: fields[3] == null ? '#5B6CFF' : fields[3] as String,
-      catatan: fields[4] == null ? '' : fields[4] as String,
-      updatedAt: fields[5] as DateTime,
+      id: field0 as String,
+      akunId: field1 as String,
+      nominalTarget: (field2 as num?)?.toDouble(),
+      warnaHex: field3 == null ? '#5B6CFF' : field3 as String,
+      catatan: field4 == null ? '' : field4 as String,
+      updatedAt: field5 as DateTime,
     );
   }
 

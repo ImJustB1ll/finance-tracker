@@ -13,20 +13,53 @@ class DebtRecordAdapter extends TypeAdapter<DebtRecord> {
   @override
   DebtRecord read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    dynamic field0,
+        field1,
+        field2,
+        field3,
+        field4,
+        field5,
+        field6,
+        field7,
+        field8,
+        field9;
+    for (var i = 0; i < numOfFields; i++) {
+      switch (reader.readByte()) {
+        case 0:
+          field0 = reader.read();
+        case 1:
+          field1 = reader.read();
+        case 2:
+          field2 = reader.read();
+        case 3:
+          field3 = reader.read();
+        case 4:
+          field4 = reader.read();
+        case 5:
+          field5 = reader.read();
+        case 6:
+          field6 = reader.read();
+        case 7:
+          field7 = reader.read();
+        case 8:
+          field8 = reader.read();
+        case 9:
+          field9 = reader.read();
+        default:
+          reader.read();
+      }
+    }
     return DebtRecord(
-      id: fields[0] as String,
-      tipe: fields[1] as DebtType,
-      pihak: fields[2] as String,
-      nominalAwal: (fields[3] as num).toDouble(),
-      sisaNominal: (fields[4] as num).toDouble(),
-      tanggalMulai: fields[5] as DateTime,
-      jatuhTempo: fields[6] as DateTime?,
-      status: fields[7] as DebtStatus,
-      catatan: fields[8] == null ? '' : fields[8] as String,
-      updatedAt: fields[9] as DateTime,
+      id: field0 as String,
+      tipe: field1 as DebtType,
+      pihak: field2 as String,
+      nominalAwal: (field3 as num).toDouble(),
+      sisaNominal: (field4 as num).toDouble(),
+      tanggalMulai: field5 as DateTime,
+      jatuhTempo: field6 as DateTime?,
+      status: field7 as DebtStatus,
+      catatan: field8 == null ? '' : field8 as String,
+      updatedAt: field9 as DateTime,
     );
   }
 

@@ -13,16 +13,32 @@ class CategoryRecordAdapter extends TypeAdapter<CategoryRecord> {
   @override
   CategoryRecord read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    dynamic field0, field1, field2, field3, field4, field5;
+    for (var i = 0; i < numOfFields; i++) {
+      switch (reader.readByte()) {
+        case 0:
+          field0 = reader.read();
+        case 1:
+          field1 = reader.read();
+        case 2:
+          field2 = reader.read();
+        case 3:
+          field3 = reader.read();
+        case 4:
+          field4 = reader.read();
+        case 5:
+          field5 = reader.read();
+        default:
+          reader.read();
+      }
+    }
     return CategoryRecord(
-      id: fields[0] as String,
-      nama: fields[1] as String,
-      tipe: fields[2] as CategoryType,
-      ikon: fields[3] == null ? 'category' : fields[3] as String,
-      warnaHex: fields[4] == null ? '#607D8B' : fields[4] as String,
-      isActive: fields[5] == null ? true : fields[5] as bool,
+      id: field0 as String,
+      nama: field1 as String,
+      tipe: field2 as CategoryType,
+      ikon: field3 == null ? 'category' : field3 as String,
+      warnaHex: field4 == null ? '#607D8B' : field4 as String,
+      isActive: field5 == null ? true : field5 as bool,
     );
   }
 

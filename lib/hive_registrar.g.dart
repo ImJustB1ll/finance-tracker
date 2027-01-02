@@ -3,13 +3,13 @@
 // Check in to version control
 
 import 'package:hive_ce/hive_ce.dart';
-import 'package:finance_tracker/core/models/account_record.dart';
-import 'package:finance_tracker/core/models/budget_record.dart';
-import 'package:finance_tracker/core/models/category_record.dart';
-import 'package:finance_tracker/core/models/debt_record.dart';
-import 'package:finance_tracker/core/models/savings_meta_record.dart';
-import 'package:finance_tracker/core/models/sync_queue.dart';
-import 'package:finance_tracker/core/models/tx_record.dart';
+import 'package:tidepocket/core/models/account_record.dart';
+import 'package:tidepocket/core/models/budget_record.dart';
+import 'package:tidepocket/core/models/category_record.dart';
+import 'package:tidepocket/core/models/debt_record.dart';
+import 'package:tidepocket/core/models/savings_meta_record.dart';
+import 'package:tidepocket/core/models/sync_queue.dart';
+import 'package:tidepocket/core/models/tx_record.dart';
 
 extension HiveRegistrar on HiveInterface {
   void registerAdapters() {

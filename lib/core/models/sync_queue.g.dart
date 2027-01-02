@@ -13,19 +13,49 @@ class SyncQueueItemAdapter extends TypeAdapter<SyncQueueItem> {
   @override
   SyncQueueItem read(BinaryReader reader) {
     final numOfFields = reader.readByte();
-    final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
-    };
+    dynamic field0,
+        field1,
+        field2,
+        field3,
+        field4,
+        field5,
+        field6,
+        field7,
+        field8;
+    for (var i = 0; i < numOfFields; i++) {
+      switch (reader.readByte()) {
+        case 0:
+          field0 = reader.read();
+        case 1:
+          field1 = reader.read();
+        case 2:
+          field2 = reader.read();
+        case 3:
+          field3 = reader.read();
+        case 4:
+          field4 = reader.read();
+        case 5:
+          field5 = reader.read();
+        case 6:
+          field6 = reader.read();
+        case 7:
+          field7 = reader.read();
+        case 8:
+          field8 = reader.read();
+        default:
+          reader.read();
+      }
+    }
     return SyncQueueItem(
-      id: fields[0] as String,
-      entityType: fields[1] as String,
-      entityId: fields[2] as String,
-      action: fields[3] as String,
-      payload: (fields[4] as Map).cast<String, dynamic>(),
-      status: fields[5] == null ? SyncStatus.pending : fields[5] as SyncStatus,
-      attempts: fields[6] == null ? 0 : (fields[6] as num).toInt(),
-      lastError: fields[7] as String?,
-      createdAt: fields[8] as DateTime,
+      id: field0 as String,
+      entityType: field1 as String,
+      entityId: field2 as String,
+      action: field3 as String,
+      payload: (field4 as Map).cast<String, dynamic>(),
+      status: field5 == null ? SyncStatus.pending : field5 as SyncStatus,
+      attempts: field6 == null ? 0 : (field6 as num).toInt(),
+      lastError: field7 as String?,
+      createdAt: field8 as DateTime,
     );
   }
 

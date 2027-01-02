@@ -111,7 +111,7 @@ class _StartupLoadingScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Finance Tracker',
+              'Tidepocket',
               style: TextStyle(
                 color: palette.ink,
                 fontSize: 22,

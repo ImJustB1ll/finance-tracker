@@ -1,4 +1,4 @@
-import 'package:finance_tracker/core/providers/finance_provider.dart';
+import 'package:tidepocket/core/providers/finance_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -25,7 +25,7 @@ class FinanceTrackerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = MaterialApp(
-      title: 'Finance Tracker',
+      title: 'Tidepocket',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,

@@ -1,6 +1,6 @@
-import 'package:finance_tracker/app/app.dart';
-import 'package:finance_tracker/app/formatters.dart';
-import 'package:finance_tracker/core/providers/finance_provider.dart';
+import 'package:tidepocket/app/app.dart';
+import 'package:tidepocket/app/formatters.dart';
+import 'package:tidepocket/core/providers/finance_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';

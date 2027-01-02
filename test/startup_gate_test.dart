@@ -1,5 +1,5 @@
-import 'package:finance_tracker/app/startup_gate.dart';
-import 'package:finance_tracker/core/providers/finance_provider.dart';
+import 'package:tidepocket/app/startup_gate.dart';
+import 'package:tidepocket/core/providers/finance_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';

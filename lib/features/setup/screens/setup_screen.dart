@@ -1,4 +1,4 @@
-import 'package:finance_tracker/app/theme/app_colors.dart';
+import 'package:tidepocket/app/theme/app_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -140,7 +140,7 @@ class _SetupScreenState extends State<SetupScreen> {
           padding: const EdgeInsets.fromLTRB(24, 40, 24, 40),
           children: [
             Text(
-              'Finance Tracker',
+              'Tidepocket',
               style: TextStyle(
                 color: palette.ink,
                 fontSize: 28,

@@ -1,4 +1,4 @@
-import 'package:finance_tracker/app/theme/app_colors.dart';
+import 'package:tidepocket/app/theme/app_colors.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 
